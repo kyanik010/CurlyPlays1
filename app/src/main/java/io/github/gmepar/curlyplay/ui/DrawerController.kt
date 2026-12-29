@@ -286,13 +286,9 @@ class DrawerController(
                 countsByCat[channel.category] = (countsByCat[channel.category] ?: 0) + 1
             }
         }
-        // Guarantee "ქართული" always appears strictly first among channel categories
         val orderedCats = LinkedHashMap<String, Int>(countsByCat.size)
-        countsByCat[CATEGORY_GEORGIAN]?.let { geCount ->
-            if (geCount > 0) orderedCats[CATEGORY_GEORGIAN] = geCount
-        }
         for ((catName, count) in countsByCat) {
-            if (catName != CATEGORY_GEORGIAN && count > 0) {
+            if (count > 0) {
                 orderedCats[catName] = count
             }
         }

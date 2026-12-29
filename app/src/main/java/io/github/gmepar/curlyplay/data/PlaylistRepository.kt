@@ -2,30 +2,49 @@ package io.github.gmepar.curlyplay.data
 
 import io.github.gmepar.curlyplay.AppConfig
 import io.github.gmepar.curlyplay.model.Channel
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URL
 
+/**
+ * Loads and parses ONLY the user's own IPTV subscriptions (Xtream Codes API and M3U/M3U8 URLs).
+ * Built-in Georgian default channels and automatic fallbacks have been completely removed from
+ * the application runtime.
+ */
 class PlaylistRepository {
 
     data class FetchResult(
         val channels: List<Channel>,
         val epgUrls: List<String>,
-        val fromNetwork: Boolean
+        val fromNetwork: Boolean,
+        val errors: List<ProfileLoadError> = emptyList(),
+        val accountUpdates: Map<String, XtreamClient.AccountInfo> = emptyMap(),
+        val profileEpgUrls: Map<String, String> = emptyMap(),
+        val syncedProfileIds: Set<String> = emptySet()
     )
 
-    private data class ParsedJsonPlaylist(
+    data class ParsedM3u(
         val channels: List<Channel>,
-        val epgUrls: List<String>,
-        val m3uUrls: List<String>
+        val epgUrl: String? = null
     )
+
+    sealed class M3uFetchResult {
+        data class Success(
+            val channels: List<Channel>,
+            val epgUrl: String? = null
+        ) : M3uFetchResult()
+
+        data class Failure(
+            val error: SubscriptionError,
+            val httpCode: Int = 0
+        ) : M3uFetchResult()
+    }
 
     fun fetchPlaylistBundle(
-        primaryJsonUrl: String,
-        userM3uUrls: List<String>,
+        primaryJsonUrl: String = "",
+        userM3uUrls: List<String> = emptyList(),
         customChannels: List<Channel> = emptyList(),
         extraProfiles: List<PlaylistProfileManager.PlaylistProfile> = emptyList(),
         activeProfileId: String = PlaylistProfileManager.ACTIVE_ALL
@@ -33,45 +52,15 @@ class PlaylistRepository {
         val mergedChannels = ArrayList<Channel>()
         val seenUrls = HashSet<String>()
         val epgUrls = LinkedHashSet<String>()
-        val allM3uUrls = LinkedHashSet<String>()
+        val errors = ArrayList<ProfileLoadError>()
+        val accountUpdates = HashMap<String, XtreamClient.AccountInfo>()
+        val profileEpgUrls = HashMap<String, String>()
+        val syncedProfileIds = HashSet<String>()
         var anyNetworkSuccess = false
 
-        val includePrimary = activeProfileId == PlaylistProfileManager.ACTIVE_ALL ||
-            activeProfileId == PlaylistProfileManager.ACTIVE_PRIMARY
-
-        val primaryBody = fetchPrimaryChannelsWithMirrors(primaryJsonUrl)
-        if (primaryBody != null) {
-            try {
-                val parsed = parseChannelsJson(primaryBody)
-                epgUrls.addAll(parsed.epgUrls)
-                if (includePrimary) {
-                    if (parsed.channels.isNotEmpty() || parsed.m3uUrls.isNotEmpty()) {
-                        anyNetworkSuccess = true
-                    }
-                    for (ch in parsed.channels) {
-                        if (seenUrls.add(ch.url)) {
-                            mergedChannels.add(ch)
-                        }
-                    }
-                    allM3uUrls.addAll(parsed.m3uUrls)
-                }
-            } catch (_: Exception) {
-                // Fall through cleanly
-            }
-        }
-
-        if (activeProfileId == PlaylistProfileManager.ACTIVE_ALL) {
-            for (userUrl in userM3uUrls) {
-                val trimmed = userUrl.trim()
-                if (trimmed.isNotEmpty()) {
-                    allM3uUrls.add(trimmed)
-                }
-            }
-        }
-
         val profilesToFetch = when (activeProfileId) {
-            PlaylistProfileManager.ACTIVE_PRIMARY -> emptyList()
-            PlaylistProfileManager.ACTIVE_ALL -> extraProfiles.filter { it.enabled }
+            PlaylistProfileManager.ACTIVE_ALL,
+            PlaylistProfileManager.ACTIVE_PRIMARY -> extraProfiles.filter { it.enabled }
             else -> extraProfiles.filter { it.id == activeProfileId }
         }
 
@@ -79,47 +68,96 @@ class PlaylistRepository {
         for (profile in profilesToFetch) {
             when (profile.type) {
                 PlaylistProfileManager.TYPE_M3U -> {
-                    val m3uBody = fetchText(profile.url, MAX_M3U_CHARS) ?: continue
-                    val m3uChannels = parseM3u(m3uBody)
-                    if (m3uChannels.isNotEmpty()) {
-                        anyNetworkSuccess = true
-                        for (ch in m3uChannels) {
-                            if (seenUrls.add(ch.url)) {
-                                mergedChannels.add(
-                                    ch.copy(category = "${profile.name} · ${ch.category}")
-                                )
+                    when (val res = fetchM3uWithResult(profile.url)) {
+                        is M3uFetchResult.Success -> {
+                            anyNetworkSuccess = true
+                            syncedProfileIds.add(profile.id)
+                            res.epgUrl?.takeIf { it.isNotBlank() }?.let {
+                                epgUrls.add(it)
+                                profileEpgUrls[profile.id] = it
                             }
+                            for (ch in res.channels) {
+                                if (seenUrls.add(ch.url)) {
+                                    mergedChannels.add(
+                                        ch.copy(category = "${profile.name} · ${ch.category}")
+                                    )
+                                }
+                            }
+                        }
+                        is M3uFetchResult.Failure -> {
+                            errors.add(
+                                ProfileLoadError(
+                                    profileId = profile.id,
+                                    profileName = profile.name,
+                                    error = res.error,
+                                    httpCode = res.httpCode
+                                )
+                            )
                         }
                     }
                 }
                 PlaylistProfileManager.TYPE_XTREAM -> {
-                    val xtChannels = xtreamClient.fetchProfileChannels(profile)
-                    if (xtChannels.isNotEmpty()) {
+                    when (val res = xtreamClient.authenticateAndFetch(profile)) {
+                        is XtreamClient.XtreamResult.Success -> {
+                            anyNetworkSuccess = true
+                            syncedProfileIds.add(profile.id)
+                            accountUpdates[profile.id] = res.accountInfo
+                            if (res.epgUrl.isNotBlank()) {
+                                epgUrls.add(res.epgUrl)
+                                profileEpgUrls[profile.id] = res.epgUrl
+                            }
+                            for (ch in res.channels) {
+                                if (seenUrls.add(ch.url)) {
+                                    mergedChannels.add(ch)
+                                }
+                            }
+                        }
+                        is XtreamClient.XtreamResult.Failure -> {
+                            errors.add(
+                                ProfileLoadError(
+                                    profileId = profile.id,
+                                    profileName = profile.name,
+                                    error = res.error,
+                                    httpCode = res.httpCode
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Legacy user-added M3U URLs (only those explicitly added by the user)
+        if (activeProfileId == PlaylistProfileManager.ACTIVE_ALL ||
+            activeProfileId == PlaylistProfileManager.ACTIVE_PRIMARY
+        ) {
+            for (userUrl in userM3uUrls) {
+                val trimmed = userUrl.trim()
+                if (trimmed.isEmpty()) continue
+                when (val res = fetchM3uWithResult(trimmed)) {
+                    is M3uFetchResult.Success -> {
                         anyNetworkSuccess = true
-                        for (ch in xtChannels) {
+                        res.epgUrl?.takeIf { it.isNotBlank() }?.let { epgUrls.add(it) }
+                        for (ch in res.channels) {
                             if (seenUrls.add(ch.url)) {
                                 mergedChannels.add(ch)
                             }
                         }
                     }
-                }
-            }
-        }
-
-        for (m3uUrl in allM3uUrls) {
-            val m3uBody = fetchText(m3uUrl, MAX_M3U_CHARS) ?: continue
-            val m3uChannels = parseM3u(m3uBody)
-            if (m3uChannels.isNotEmpty()) {
-                anyNetworkSuccess = true
-                for (ch in m3uChannels) {
-                    if (seenUrls.add(ch.url)) {
-                        mergedChannels.add(ch)
+                    is M3uFetchResult.Failure -> {
+                        errors.add(
+                            ProfileLoadError(
+                                profileId = "legacy_m3u",
+                                profileName = "M3U",
+                                error = res.error,
+                                httpCode = res.httpCode
+                            )
+                        )
                     }
                 }
             }
-        }
 
-        if (includePrimary) {
+            // User-added custom individual channels (never built-in defaults)
             for (custom in customChannels) {
                 if (seenUrls.add(custom.url)) {
                     mergedChannels.add(custom)
@@ -130,28 +168,37 @@ class PlaylistRepository {
         return FetchResult(
             channels = mergedChannels,
             epgUrls = epgUrls.toList(),
-            fromNetwork = anyNetworkSuccess && mergedChannels.isNotEmpty()
+            fromNetwork = anyNetworkSuccess && mergedChannels.isNotEmpty(),
+            errors = errors,
+            accountUpdates = accountUpdates,
+            profileEpgUrls = profileEpgUrls,
+            syncedProfileIds = syncedProfileIds
         )
     }
 
-    private fun fetchPrimaryChannelsWithMirrors(primaryJsonUrl: String): String? {
-        val ts = System.currentTimeMillis()
-        val urls = LinkedHashSet<String>()
-        if (primaryJsonUrl.isNotBlank()) urls.add(primaryJsonUrl)
-        for (mirror in CHANNELS_JSON_MIRRORS) {
-            urls.add("$mirror?t=$ts")
+    /**
+     * Downloads and parses an M3U/M3U8 playlist URL in streaming fashion with typed error mapping.
+     * Supports long URLs with query parameters, HTTP & HTTPS, redirects, and large playlists.
+     */
+    fun fetchM3uWithResult(requestUrl: String): M3uFetchResult {
+        val initial = requestUrl.trim()
+        if (initial.isEmpty()) {
+            return M3uFetchResult.Failure(SubscriptionError.INVALID_URL)
         }
-        for (candidate in urls) {
-            val body = fetchText(candidate, MAX_CHANNELS_JSON_CHARS)
-            if (!body.isNullOrBlank()) return body
+        val schemeValid = initial.startsWith("http://", ignoreCase = true) ||
+            initial.startsWith("https://", ignoreCase = true)
+        if (!schemeValid) {
+            return M3uFetchResult.Failure(SubscriptionError.INVALID_URL)
         }
-        return null
-    }
+        if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(initial)) {
+            return M3uFetchResult.Failure(SubscriptionError.SECURITY_BLOCKED)
+        }
 
-    private fun fetchText(requestUrl: String, maxChars: Int): String? {
-        var currentUrl = requestUrl.trim()
+        var currentUrl = initial
         for (hop in 0..MAX_REDIRECT_HOPS) {
-            if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(currentUrl)) return null
+            if (!UrlSecurityValidator.isSafeExternalPlaylistUrl(currentUrl)) {
+                return M3uFetchResult.Failure(SubscriptionError.SECURITY_BLOCKED)
+            }
             var connection: HttpURLConnection? = null
             try {
                 val url = URL(currentUrl)
@@ -163,7 +210,8 @@ class PlaylistRepository {
                     instanceFollowRedirects = false
                     setRequestProperty("Cache-Control", "no-cache, no-store")
                     setRequestProperty("Pragma", "no-cache")
-                    setRequestProperty("User-Agent", AppConfig.GITHUB_USER_AGENT)
+                    setRequestProperty("User-Agent", AppConfig.XTREAM_USER_AGENT)
+                    setRequestProperty("Accept", "*/*")
                 }
 
                 val code = connection.responseCode
@@ -174,112 +222,57 @@ class PlaylistRepository {
                     code == 308
                 ) {
                     val location = connection.getHeaderField("Location")?.trim()
-                    if (location.isNullOrEmpty() || hop == MAX_REDIRECT_HOPS) return null
+                    if (location.isNullOrEmpty() || hop == MAX_REDIRECT_HOPS) {
+                        return M3uFetchResult.Failure(SubscriptionError.M3U_REQUEST_FAILED, code)
+                    }
                     currentUrl = URL(url, location).toString()
                     continue
                 }
 
+                if (code == HttpURLConnection.HTTP_UNAUTHORIZED || code == HttpURLConnection.HTTP_FORBIDDEN) {
+                    return M3uFetchResult.Failure(SubscriptionError.INVALID_CREDENTIALS, code)
+                }
                 if (code !in 200..299) {
-                    return null
+                    return M3uFetchResult.Failure(SubscriptionError.M3U_REQUEST_FAILED, code)
                 }
 
-                return BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
-                    val sb = StringBuilder()
-                    val buf = CharArray(4096)
-                    var total = 0
-                    while (true) {
-                        val n = reader.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (total > maxChars) return null
-                        sb.append(buf, 0, n)
-                    }
-                    sb.toString()
+                val parsed = BufferedReader(
+                    InputStreamReader(connection.inputStream, Charsets.UTF_8),
+                    16 * 1024
+                ).use { reader ->
+                    parseM3uStream(reader)
                 }
-            } catch (_: Exception) {
-                return null
+
+                if (parsed.channels.isEmpty()) {
+                    return M3uFetchResult.Failure(SubscriptionError.M3U_EMPTY_OR_CORRUPT, code)
+                }
+                return M3uFetchResult.Success(
+                    channels = parsed.channels,
+                    epgUrl = parsed.epgUrl
+                )
+            } catch (t: Throwable) {
+                return M3uFetchResult.Failure(SubscriptionError.fromThrowable(t, isM3u = true))
             } finally {
                 connection?.disconnect()
             }
         }
-        return null
-    }
-
-    private fun parseChannelsJson(rawJson: String): ParsedJsonPlaylist {
-        val trimmed = rawJson.trim()
-        if (trimmed.isEmpty()) {
-            return ParsedJsonPlaylist(emptyList(), emptyList(), emptyList())
-        }
-
-        val epgUrls = ArrayList<String>()
-        val m3uUrls = ArrayList<String>()
-        val channelsArray: JSONArray
-
-        if (trimmed.startsWith("[")) {
-            channelsArray = JSONArray(trimmed)
-        } else {
-            val root = JSONObject(trimmed)
-            root.optJSONArray("epgUrls")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val u = arr.optString(i, "").trim()
-                    if (u.isNotEmpty()) epgUrls.add(u)
-                }
-            }
-            root.optJSONArray("m3uUrls")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val u = arr.optString(i, "").trim()
-                    if (u.isNotEmpty()) m3uUrls.add(u)
-                }
-            }
-            channelsArray = root.optJSONArray("channels") ?: JSONArray()
-        }
-
-        val channels = ArrayList<Channel>(channelsArray.length())
-        for (i in 0 until channelsArray.length()) {
-            val obj = channelsArray.optJSONObject(i) ?: continue
-            val name = obj.optString("name", "").trim()
-            val url = obj.optString("url", "").trim()
-            if (name.isEmpty() || url.isEmpty()) continue
-
-            val category = obj.optString("category", "").trim().ifEmpty { DEFAULT_CATEGORY }
-            val userAgent = obj.optNullableString("userAgent")
-            val referer = obj.optNullableString("referer")
-            val logo = obj.optNullableString("logo")
-            val epgId = obj.optNullableString("epgId")
-            val catchupType = obj.optNullableString("catchupType") ?: obj.optNullableString("catchup")
-            val catchupSource = obj.optNullableString("catchupSource")
-            val catchupDays = obj.optInt("catchupDays", 0).coerceAtLeast(0)
-
-            val backupUrls = ArrayList<String>()
-            obj.optJSONArray("backupUrls")?.let { backups ->
-                for (j in 0 until backups.length()) {
-                    val b = backups.optString(j, "").trim()
-                    if (b.isNotEmpty()) backupUrls.add(b)
-                }
-            }
-
-            channels.add(
-                Channel(
-                    name = name,
-                    category = category,
-                    url = url,
-                    userAgent = userAgent,
-                    referer = referer,
-                    logo = logo,
-                    epgId = epgId,
-                    backupUrls = backupUrls,
-                    catchupType = catchupType,
-                    catchupSource = catchupSource,
-                    catchupDays = catchupDays
-                )
-            )
-        }
-
-        return ParsedJsonPlaylist(channels, epgUrls, m3uUrls)
+        return M3uFetchResult.Failure(SubscriptionError.M3U_REQUEST_FAILED)
     }
 
     fun parseM3u(rawM3u: String): List<Channel> {
+        return parseM3uWithMeta(rawM3u).channels
+    }
+
+    fun parseM3uWithMeta(rawM3u: String): ParsedM3u {
+        if (rawM3u.isBlank()) return ParsedM3u(emptyList(), null)
+        return BufferedReader(StringReader(rawM3u)).use { reader ->
+            parseM3uStream(reader)
+        }
+    }
+
+    fun parseM3uStream(reader: BufferedReader): ParsedM3u {
         val channels = ArrayList<Channel>()
+        var headerEpgUrl: String? = null
         var pendingName: String? = null
         var pendingCategory: String? = null
         var pendingLogo: String? = null
@@ -289,13 +282,33 @@ class PlaylistRepository {
         var pendingCatchupType: String? = null
         var pendingCatchupSource: String? = null
         var pendingCatchupDays = 0
+        var totalChars = 0
+        var isFirstLine = true
 
-        val lines = rawM3u.lineSequence()
-        for (rawLine in lines) {
-            val line = rawLine.trim()
+        while (true) {
+            val rawLine = reader.readLine() ?: break
+            totalChars += rawLine.length + 1
+            if (totalChars > MAX_M3U_CHARS) break
+
+            val line = if (isFirstLine) {
+                isFirstLine = false
+                rawLine.removePrefix("\uFEFF").trim()
+            } else {
+                rawLine.trim()
+            }
             if (line.isEmpty()) continue
 
             when {
+                line.startsWith("#EXTM3U", ignoreCase = true) -> {
+                    val urlTvg = extractM3uAttribute(line, "url-tvg")
+                        ?: extractM3uAttribute(line, "x-tvg-url")
+                    if (!urlTvg.isNullOrBlank()) {
+                        val firstEpg = urlTvg.split(',').firstOrNull()?.trim().orEmpty()
+                        if (UrlSecurityValidator.isSafeExternalPlaylistUrl(firstEpg)) {
+                            headerEpgUrl = firstEpg
+                        }
+                    }
+                }
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
                     pendingCategory = extractM3uAttribute(line, "group-title")
                     pendingLogo = extractM3uAttribute(line, "tvg-logo")
@@ -308,6 +321,12 @@ class PlaylistRepository {
                         line.substring(commaIdx + 1).trim()
                     } else {
                         null
+                    }
+                }
+                line.startsWith("#EXTGRP:", ignoreCase = true) -> {
+                    val grp = line.substringAfter(":", "").trim()
+                    if (grp.isNotEmpty() && pendingCategory.isNullOrBlank()) {
+                        pendingCategory = grp
                     }
                 }
                 line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
@@ -351,7 +370,7 @@ class PlaylistRepository {
                         }
                     }
 
-                    if (UrlSecurityValidator.isSafeExternalPlaylistUrl(streamUrl)) {
+                    if (channels.size < MAX_M3U_CHANNELS && UrlSecurityValidator.isSafeExternalPlaylistUrl(streamUrl)) {
                         val name = pendingName?.takeIf { it.isNotBlank() } ?: streamUrl
                         val category = pendingCategory?.takeIf { it.isNotBlank() } ?: DEFAULT_M3U_CATEGORY
                         val safeLogo = pendingLogo?.takeIf {
@@ -386,7 +405,7 @@ class PlaylistRepository {
                 }
             }
         }
-        return channels
+        return ParsedM3u(channels = channels, epgUrl = headerEpgUrl)
     }
 
     private fun extractM3uAttribute(extinfLine: String, attrName: String): String? {
@@ -395,46 +414,23 @@ class PlaylistRepository {
         return match.groupValues[1].trim().ifEmpty { null }
     }
 
-    fun getFallbackChannels(): List<Channel> = listOf(
-        Channel(
-            name = "პირველი არხი (Fallback)",
-            category = DEFAULT_CATEGORY,
-            url = FALLBACK_PRIMARY_URL,
-            backupUrls = listOf(FALLBACK_TEST_URL)
-        )
-    )
-
-    private fun JSONObject.optNullableString(key: String): String? {
-        if (!has(key) || isNull(key)) return null
-        val value = optString(key, "").trim()
-        return value.ifEmpty { null }
-    }
+    /**
+     * Built-in Georgian fallback channels have been permanently removed.
+     * The app displays only channels provided by the user's own IPTV subscriptions.
+     */
+    fun getFallbackChannels(): List<Channel> = emptyList()
 
     companion object {
         private const val MAX_REDIRECT_HOPS = 4
-        const val PRIMARY_CHANNELS_URL =
-            "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
-        const val MIRROR_CHANNELS_JSDELIVR_URL =
-            "https://cdn.jsdelivr.net/gh/gmepar/CurlyPlay@main/channels.json"
-        const val MIRROR_CHANNELS_PAGES_URL =
-            "https://gmepar.github.io/CurlyPlay/channels.json"
-        val CHANNELS_JSON_MIRRORS: List<String> = listOf(
-            PRIMARY_CHANNELS_URL,
-            MIRROR_CHANNELS_JSDELIVR_URL,
-            MIRROR_CHANNELS_PAGES_URL
-        )
         const val PERIODIC_PLAYLIST_SYNC_INTERVAL_MS = 3L * 60L * 60L * 1000L
 
-        private const val CONNECT_TIMEOUT_MS = 8_000
-        private const val READ_TIMEOUT_MS = 10_000
-        private const val MAX_CHANNELS_JSON_CHARS = 2 * 1024 * 1024
-        private const val MAX_M3U_CHARS = 5 * 1024 * 1024
+        private const val CONNECT_TIMEOUT_MS = 10_000
+        private const val READ_TIMEOUT_MS = 30_000
+        private const val MAX_M3U_CHARS = 32 * 1024 * 1024
+        private const val MAX_M3U_CHANNELS = 50_000
         private val M3U_ATTR_REGEX_CACHE: Map<String, Regex> = listOf(
-            "group-title", "tvg-logo", "tvg-id", "catchup", "catchup-source", "catchup-days"
+            "group-title", "tvg-logo", "tvg-id", "catchup", "catchup-source", "catchup-days", "url-tvg", "x-tvg-url"
         ).associateWith { attr -> Regex("""(?i)\b${Regex.escape(attr)}\s*=\s*"([^"]*)"""") }
-        private const val DEFAULT_CATEGORY = "ქართული"
         private const val DEFAULT_M3U_CATEGORY = "M3U"
-        const val FALLBACK_PRIMARY_URL = "https://tv.cdn.xsg.ge/gpb-1tv/index.m3u8"
-        const val FALLBACK_TEST_URL = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
     }
 }

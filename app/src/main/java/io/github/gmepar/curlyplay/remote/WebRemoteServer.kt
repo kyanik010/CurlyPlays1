@@ -2338,8 +2338,7 @@ function renderPlaylists(data){
   el.textContent='';
   const activeId=(data&&data.activeProfileId)||'all';
   const baseRows=[
-    {id:'all',name:'جميع المصادر المفعّلة',sub:'القائمة الأساسية + الملفات المفعّلة'},
-    {id:'primary',name:'القائمة الأساسية فقط',sub:'ملف channels.json المدمج'}
+    {id:'all',name:'جميع الاشتراكات المفعّلة',sub:'دمج جميع اشتراكاتك المفعّلة معاً'}
   ];
   baseRows.forEach(b=>{
     const card=document.createElement('div');
@@ -2364,7 +2363,8 @@ function renderPlaylists(data){
     const sb=document.createElement('div');sb.className='ch-cat';
     const kind=p.type==='xtream'?'XTREAM':'M3U';
     const cred=p.type==='xtream'&&p.username?(' · '+p.username+(p.hasPassword?' (***)':'')):'';
-    sb.textContent=kind+cred+' · '+(p.enabled?'مفعّل':'معطّل');
+    const st=p.accountStatus?(' · '+p.accountStatus):'';
+    sb.textContent=kind+cred+st+' · '+(p.enabled?'مفعّل':'معطّل');
     main.appendChild(nm);main.appendChild(sb);
     const ag=document.createElement('div');ag.className='act-grp';
     const useB=document.createElement('button');useB.className='mini'+(activeId===p.id?' on':'');useB.textContent=activeId===p.id?'نشط':'اختيار';

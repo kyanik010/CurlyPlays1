@@ -78,8 +78,11 @@ import io.github.gmepar.curlyplay.data.PlaylistProfileManager
 import io.github.gmepar.curlyplay.data.PlaylistRepository
 import io.github.gmepar.curlyplay.data.PreferencesManager
 import io.github.gmepar.curlyplay.data.RecentChannelsManager
+import io.github.gmepar.curlyplay.data.SubscriptionCacheStore
+import io.github.gmepar.curlyplay.data.SubscriptionError
 import io.github.gmepar.curlyplay.data.UpdateManager
 import io.github.gmepar.curlyplay.data.WatchStatsManager
+import io.github.gmepar.curlyplay.data.XtreamClient
 import io.github.gmepar.curlyplay.model.AppUpdateInfo
 import io.github.gmepar.curlyplay.model.CategoryType
 import io.github.gmepar.curlyplay.model.Channel
@@ -113,6 +116,7 @@ import io.github.gmepar.curlyplay.ui.RecentStripAdapter
 import io.github.gmepar.curlyplay.ui.SafeLinearLayoutManager
 import io.github.gmepar.curlyplay.ui.SettingsHubController
 import io.github.gmepar.curlyplay.ui.SignalPulseView
+import io.github.gmepar.curlyplay.ui.SubscriptionLoginController
 import io.github.gmepar.curlyplay.ui.SurfaceTheme
 import io.github.gmepar.curlyplay.ui.TopSlimLoaderView
 import io.github.gmepar.curlyplay.ui.TouchGestureHelper
@@ -277,10 +281,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var splashBeamTrack: FrameLayout
     private lateinit var vSplashBeam: View
     private lateinit var introOverlay: CurlyPlayIntroView
+    private lateinit var subscriptionLoginOverlay: FrameLayout
 
     private lateinit var deviceProfile: DeviceProfile
     private lateinit var preferencesManager: PreferencesManager
     private lateinit var playlistProfileManager: PlaylistProfileManager
+    private lateinit var subscriptionCacheStore: SubscriptionCacheStore
     private lateinit var vodQueueManager: VodQueueManager
     private lateinit var recentChannelsManager: RecentChannelsManager
     private lateinit var watchStatsManager: WatchStatsManager
@@ -300,6 +306,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var playbackController: PlaybackController
     private lateinit var recentStripAdapter: RecentStripAdapter
     private var settingsHubController: SettingsHubController? = null
+    private var subscriptionLoginController: SubscriptionLoginController? = null
     private val autoStallGuard = AutoStallGuard()
     private val healthStatusManager = HealthStatusManager()
     private val playerConfigHelper = PlayerConfigHelper()
@@ -307,6 +314,7 @@ class MainActivity : AppCompatActivity() {
     private val avSyncAudioProcessor = AvSyncAudioProcessor()
     private val nightAudioController = NightAudioController()
     private val playlistRepository = PlaylistRepository()
+    private val xtreamClient = XtreamClient()
     private lateinit var epgManager: EpgManager
     private var webRemoteServer: WebRemoteServer? = null
     private var mdnsAdvertiser: MdnsAdvertiser? = null
@@ -383,9 +391,9 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var isEpgRefreshInFlight: Boolean = false
     private val epgRetryRunnable = Runnable {
-        if (!isFinishing && !isDestroyed && !networkWatchdog.isOffline()) {
+        if (!isFinishing && !isDestroyed && !networkWatchdog.isOffline() && activeEpgUrls.isNotEmpty()) {
             loadEpgInBackground(
-                epgUrls = activeEpgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS },
+                epgUrls = activeEpgUrls,
                 forceNetwork = false,
                 notifyUser = false
             )
@@ -393,9 +401,9 @@ class MainActivity : AppCompatActivity() {
     }
     private val epgPeriodicRefreshRunnable = Runnable {
         if (!isFinishing && !isDestroyed) {
-            if (!networkWatchdog.isOffline()) {
+            if (!networkWatchdog.isOffline() && activeEpgUrls.isNotEmpty()) {
                 loadEpgInBackground(
-                    epgUrls = activeEpgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS },
+                    epgUrls = activeEpgUrls,
                     forceNetwork = true,
                     notifyUser = false
                 )
@@ -1364,21 +1372,80 @@ class MainActivity : AppCompatActivity() {
             username: String,
             password: String
         ): JSONObject {
-            val added = when (type) {
-                PlaylistProfileManager.TYPE_XTREAM ->
-                    playlistProfileManager.addXtreamProfile(name, url, username, password)
-                else ->
-                    playlistProfileManager.addM3uProfile(name, url)
-            } ?: return JSONObject()
-                .put("ok", false)
-                .put("message", "تعذّرت إضافة الملف — تحقّق من البيانات")
-
-            mainHandler.post {
-                if (isFinishing || isDestroyed) return@post
-                loadPlaylist(isManualRefresh = true)
+            val cleanType = type.trim().lowercase(Locale.ROOT)
+            val added = if (cleanType == PlaylistProfileManager.TYPE_XTREAM) {
+                val res = xtreamClient.validateAndFetch(
+                    profileName = name.ifBlank { "Xtream IPTV" },
+                    rawServerUrl = url,
+                    username = username,
+                    password = password
+                )
+                when (res) {
+                    is XtreamClient.XtreamResult.Failure -> {
+                        return JSONObject()
+                            .put("ok", false)
+                            .put("message", getString(res.error.messageResId))
+                    }
+                    is XtreamClient.XtreamResult.Success -> {
+                        val profile = playlistProfileManager.addXtreamProfile(
+                            name = name.ifBlank { "Xtream IPTV" },
+                            serverUrl = res.accountInfo.normalizedServerUrl.ifEmpty { url },
+                            username = username,
+                            password = password,
+                            accountInfo = res.accountInfo,
+                            epgUrl = res.epgUrl,
+                            lastSyncedEpochMs = System.currentTimeMillis()
+                        ) ?: return JSONObject()
+                            .put("ok", false)
+                            .put("message", "تعذّرت إضافة الاشتراك — تحقّق من الحد الأقصى أو صحة الرابط")
+                        playlistProfileManager.setActiveProfileId(profile.id)
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            subscriptionLoginController?.hide()
+                            applyVerifiedSubscriptionChannels(
+                                profileId = profile.id,
+                                channels = res.channels,
+                                epgUrl = res.epgUrl
+                            )
+                        }
+                        profile
+                    }
+                }
+            } else {
+                val res = playlistRepository.fetchM3uWithResult(url)
+                when (res) {
+                    is PlaylistRepository.M3uFetchResult.Failure -> {
+                        return JSONObject()
+                            .put("ok", false)
+                            .put("message", getString(res.error.messageResId))
+                    }
+                    is PlaylistRepository.M3uFetchResult.Success -> {
+                        val label = name.ifBlank { "قائمة M3U" }
+                        val profile = playlistProfileManager.addM3uProfile(
+                            name = label,
+                            url = url,
+                            epgUrl = res.epgUrl.orEmpty(),
+                            lastSyncedEpochMs = System.currentTimeMillis()
+                        ) ?: return JSONObject()
+                            .put("ok", false)
+                            .put("message", "تعذّرت إضافة الاشتراك — قد يكون الرابط مكرراً أو غير صالح")
+                        playlistProfileManager.setActiveProfileId(profile.id)
+                        val prefixed = res.channels.map { it.copy(category = "${profile.name} · ${it.category}") }
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            subscriptionLoginController?.hide()
+                            applyVerifiedSubscriptionChannels(
+                                profileId = profile.id,
+                                channels = prefixed,
+                                epgUrl = res.epgUrl.orEmpty()
+                            )
+                        }
+                        profile
+                    }
+                }
             }
             return playlistProfileManager.toSafeJsonObject()
-                .put("message", "تمت الإضافة: ${added.name} — جارٍ تحديث القائمة")
+                .put("message", "تم التحقق وإضافة الاشتراك: ${added.name}")
         }
 
         override fun onPlaylistAction(id: String, action: String): JSONObject {
@@ -1389,22 +1456,27 @@ class MainActivity : AppCompatActivity() {
                 }
                 "toggle" -> {
                     if (!playlistProfileManager.toggleProfileEnabled(id)) {
-                        return JSONObject().put("ok", false).put("message", "لم يتم العثور على الملف")
+                        return JSONObject().put("ok", false).put("message", "لم يتم العثور على الاشتراك")
                     }
                 }
                 "delete" -> {
                     if (!playlistProfileManager.deleteProfile(id)) {
-                        return JSONObject().put("ok", false).put("message", "لم يتم العثور على الملف")
+                        return JSONObject().put("ok", false).put("message", "لم يتم العثور على الاشتراك")
                     }
                 }
                 else -> return JSONObject().put("ok", false).put("message", "إجراء غير معروف")
             }
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
-                loadPlaylist(isManualRefresh = true)
+                if (!hasAnyUserSource()) {
+                    handleAllSubscriptionsRemoved()
+                } else {
+                    subscriptionCacheStore.clear()
+                    loadPlaylist(isManualRefresh = true)
+                }
             }
             return playlistProfileManager.toSafeJsonObject()
-                .put("message", "تم تحديث قائمة التشغيل")
+                .put("message", "تم تحديث قائمة الاشتراكات")
         }
 
         override fun buildVodQueueJson(): JSONObject {
@@ -1552,6 +1624,7 @@ class MainActivity : AppCompatActivity() {
         TvFocusAnimator.onBackSound = { uiSoundEngine.playBack() }
 
         playlistProfileManager = PlaylistProfileManager(preferencesManager)
+        subscriptionCacheStore = SubscriptionCacheStore(this)
         vodQueueManager = VodQueueManager(this)
         recentChannelsManager = RecentChannelsManager(preferencesManager)
         watchStatsManager = WatchStatsManager(preferencesManager)
@@ -1626,10 +1699,10 @@ class MainActivity : AppCompatActivity() {
                         hasTerminalPlaybackError = false
                         prepareAndPlay(ch, failoverManager.streamUrlIndex, isRecovery = true)
                     }
-                    if (::epgManager.isInitialized && epgManager.isStale()) {
+                    if (::epgManager.isInitialized && epgManager.isStale() && activeEpgUrls.isNotEmpty()) {
                         epgRetryAttempt = 0
                         loadEpgInBackground(
-                            epgUrls = activeEpgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS },
+                            epgUrls = activeEpgUrls,
                             forceNetwork = false,
                             notifyUser = false
                         )
@@ -2046,6 +2119,24 @@ class MainActivity : AppCompatActivity() {
         btnAvSyncReset = findViewById(R.id.btnAvSyncReset)
 
         tvNumberEntry = findViewById(R.id.tvNumberEntry)
+        subscriptionLoginOverlay = findViewById(R.id.subscriptionLoginOverlay)
+        subscriptionLoginController = SubscriptionLoginController(
+            context = this,
+            rootOverlay = subscriptionLoginOverlay,
+            mainHandler = mainHandler,
+            networkExecutor = networkExecutor,
+            playlistRepository = playlistRepository,
+            xtreamClient = xtreamClient,
+            onVerified = { verified -> handleVerifiedSubscription(verified) },
+            onCancel = {
+                if (hasAnyUserSource() && rawAllChannels.isEmpty()) {
+                    loadPlaylist(isManualRefresh = false)
+                }
+            },
+            onOpenSavedSubscriptions = {
+                openPlaylistsManagerDialog()
+            }
+        )
         fastSplashOverlay = findViewById(R.id.fastSplashOverlay)
         fastSplashContent = findViewById(R.id.fastSplashContent)
         ivSplashLogo = findViewById(R.id.ivSplashLogo)
@@ -2993,12 +3084,13 @@ class MainActivity : AppCompatActivity() {
         stage3Initialized = true
         mainHandler.removeCallbacks(deferredStage3Runnable)
 
-        val epgUrls = pendingDeferredEpgUrls.ifEmpty { activeEpgUrls }.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS }
+        val epgUrls = pendingDeferredEpgUrls.ifEmpty { activeEpgUrls }
         pendingDeferredEpgUrls = emptyList()
-        loadEpgInBackground(epgUrls, forceNetwork = false, notifyUser = false)
-        schedulePeriodicEpgRefresh()
+        if (epgUrls.isNotEmpty()) {
+            loadEpgInBackground(epgUrls, forceNetwork = false, notifyUser = false)
+            schedulePeriodicEpgRefresh()
+        }
         syncWebRemoteServer()
-        refreshHealthStatusInBackground()
         schedulePeriodicPlaylistHealthSync()
         backgroundExecutor.execute {
             updateManager.cleanupStaleApks()
@@ -4395,28 +4487,157 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun hasAnyUserSource(): Boolean {
+        return playlistProfileManager.hasAnySubscription() ||
+            preferencesManager.getCustomM3uUrls().isNotEmpty() ||
+            preferencesManager.getCustomChannels().isNotEmpty()
+    }
+
+    private fun handleAllSubscriptionsRemoved() {
+        subscriptionCacheStore.clear()
+        rawAllChannels = emptyList()
+        currentChannel = null
+        activeEpgUrls = emptyList()
+        pendingDeferredEpgUrls = emptyList()
+        playbackController.exoPlayer?.stop()
+        playbackController.exoPlayer?.clearMediaItems()
+        rebuildVisibleChannelsAndCategories()
+        refreshActiveAndBrowsingLists()
+        if (isDrawerOpen) {
+            drawerController.closeDrawer()
+        }
+        setTopLoaderActive(false)
+        dismissFastSplashOverlay()
+        markIntroContentReady()
+        subscriptionLoginController?.show(
+            required = true,
+            initialType = PlaylistProfileManager.TYPE_XTREAM,
+            hasSavedProfiles = false
+        )
+    }
+
+    private fun handleVerifiedSubscription(verified: SubscriptionLoginController.VerifiedSubscription) {
+        val now = System.currentTimeMillis()
+        val savedProfileId = if (verified.editingProfileId != null) {
+            val existing = playlistProfileManager.getProfileById(verified.editingProfileId)
+            if (existing != null) {
+                val updated = existing.copy(
+                    name = verified.name,
+                    type = verified.type,
+                    url = verified.url,
+                    username = verified.username,
+                    password = verified.password,
+                    enabled = true,
+                    accountStatus = verified.accountInfo?.status ?: existing.accountStatus,
+                    expiresAtEpochSec = verified.accountInfo?.expDateEpochSec ?: existing.expiresAtEpochSec,
+                    maxConnections = verified.accountInfo?.maxConnections ?: existing.maxConnections,
+                    activeConnections = verified.accountInfo?.activeConnections ?: existing.activeConnections,
+                    epgUrl = verified.epgUrl,
+                    lastSyncedEpochMs = now,
+                    lastError = ""
+                )
+                playlistProfileManager.updateProfile(updated)
+                updated.id
+            } else {
+                null
+            }
+        } else {
+            val created = if (verified.type == PlaylistProfileManager.TYPE_XTREAM) {
+                playlistProfileManager.addXtreamProfile(
+                    name = verified.name,
+                    serverUrl = verified.url,
+                    username = verified.username,
+                    password = verified.password,
+                    accountInfo = verified.accountInfo,
+                    epgUrl = verified.epgUrl,
+                    lastSyncedEpochMs = now
+                )
+            } else {
+                playlistProfileManager.addM3uProfile(
+                    name = verified.name,
+                    url = verified.url,
+                    epgUrl = verified.epgUrl,
+                    lastSyncedEpochMs = now
+                )
+            }
+            created?.id
+        }
+
+        if (savedProfileId == null) {
+            showBannerMessage(
+                message = getString(R.string.sub_err_invalid_url),
+                isError = true,
+                autoHideMs = bannerAutoHideMs()
+            )
+            return
+        }
+
+        playlistProfileManager.setActiveProfileId(savedProfileId)
+        subscriptionLoginController?.hide()
+        applyVerifiedSubscriptionChannels(
+            profileId = savedProfileId,
+            channels = verified.channels,
+            epgUrl = verified.epgUrl
+        )
+    }
+
+    private fun applyVerifiedSubscriptionChannels(
+        profileId: String,
+        channels: List<Channel>,
+        epgUrl: String
+    ) {
+        val epgList = if (epgUrl.isNotBlank()) listOf(epgUrl) else emptyList()
+        rawAllChannels = channels
+        subscriptionCacheStore.save(profileId, channels, epgList)
+        activeEpgUrls = epgList
+        pendingDeferredEpgUrls = epgList
+        rebuildVisibleChannelsAndCategories()
+        refreshActiveAndBrowsingLists()
+        settingsHubController?.refreshLive()
+        if (epgList.isNotEmpty()) {
+            loadEpgInBackground(epgUrls = epgList, forceNetwork = false, notifyUser = false)
+        }
+        showBannerMessage(
+            message = getString(R.string.sub_login_success, channels.size),
+            isError = false,
+            autoHideMs = bannerAutoHideMs()
+        )
+        startInitialPlayback()
+    }
+
     private fun refreshPlaylistAndHealthSilently() {
         if (isLoadingPlaylist || isFinishing || isDestroyed || networkWatchdog.isOffline()) return
-        refreshHealthStatusInBackground()
-        val requestUrl = "$PLAYLIST_URL?t=${System.currentTimeMillis()}"
+        if (!hasAnyUserSource()) return
         val customM3uUrls = preferencesManager.getCustomM3uUrls()
         val customChannels = preferencesManager.getCustomChannels()
         val extraProfiles = playlistProfileManager.getProfiles()
         val activeProfileId = playlistProfileManager.getActiveProfileId()
         backgroundExecutor.execute {
             val result = playlistRepository.fetchPlaylistBundle(
-                primaryJsonUrl = requestUrl,
                 userM3uUrls = customM3uUrls,
                 customChannels = customChannels,
                 extraProfiles = extraProfiles,
                 activeProfileId = activeProfileId
             )
             if (!result.fromNetwork || result.channels.isEmpty()) return@execute
+            subscriptionCacheStore.save(activeProfileId, result.channels, result.epgUrls)
+            for (pid in result.syncedProfileIds) {
+                playlistProfileManager.updateProfileMetadata(
+                    id = pid,
+                    accountInfo = result.accountUpdates[pid],
+                    epgUrl = result.profileEpgUrls[pid],
+                    lastSyncedEpochMs = System.currentTimeMillis(),
+                    lastError = ""
+                )
+            }
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 val wasFocusInCategories = isDrawerOpen && drawerController.isFocusInside(rvCategories)
                 val wasFocusOnRefresh = isDrawerOpen && currentFocus === btnDrawerRefresh
                 rawAllChannels = result.channels
+                if (result.epgUrls.isNotEmpty()) {
+                    activeEpgUrls = result.epgUrls
+                }
                 rebuildVisibleChannelsAndCategories()
                 refreshActiveAndBrowsingLists(wasFocusInCategories, wasFocusOnRefresh)
             }
@@ -4425,10 +4646,32 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadPlaylist(isManualRefresh: Boolean) {
         if (isLoadingPlaylist) return
-        isLoadingPlaylist = true
 
+        // Strict user-subscription-only gate: show login screen immediately when no subscription exists
+        if (!hasAnyUserSource()) {
+            handleAllSubscriptionsRemoved()
+            return
+        }
+
+        val activeProfileId = playlistProfileManager.getActiveProfileId()
+
+        // Restore cached subscription channels immediately on cold start so channels persist across restarts
+        if (!isManualRefresh && rawAllChannels.isEmpty()) {
+            val cached = subscriptionCacheStore.load(activeProfileId)
+            if (cached != null && cached.channels.isNotEmpty()) {
+                rawAllChannels = cached.channels
+                if (cached.epgUrls.isNotEmpty()) {
+                    activeEpgUrls = cached.epgUrls
+                    pendingDeferredEpgUrls = cached.epgUrls
+                }
+                rebuildVisibleChannelsAndCategories()
+                refreshActiveAndBrowsingLists()
+                startInitialPlayback()
+            }
+        }
+
+        isLoadingPlaylist = true
         if (isManualRefresh) {
-            refreshHealthStatusInBackground()
             showBannerMessage(
                 message = getString(R.string.msg_refreshing),
                 isError = false,
@@ -4438,23 +4681,43 @@ class MainActivity : AppCompatActivity() {
             setTopLoaderActive(true)
         }
 
-        val requestUrl = "$PLAYLIST_URL?t=${System.currentTimeMillis()}"
         val customM3uUrls = preferencesManager.getCustomM3uUrls()
         val customChannels = preferencesManager.getCustomChannels()
         val extraProfiles = playlistProfileManager.getProfiles()
-        val activeProfileId = playlistProfileManager.getActiveProfileId()
 
         networkExecutor.execute {
             val result = playlistRepository.fetchPlaylistBundle(
-                primaryJsonUrl = requestUrl,
                 userM3uUrls = customM3uUrls,
                 customChannels = customChannels,
                 extraProfiles = extraProfiles,
                 activeProfileId = activeProfileId
             )
+            // Persist account metadata and clear/record last errors safely
+            val now = System.currentTimeMillis()
+            for (pid in result.syncedProfileIds) {
+                playlistProfileManager.updateProfileMetadata(
+                    id = pid,
+                    accountInfo = result.accountUpdates[pid],
+                    epgUrl = result.profileEpgUrls[pid],
+                    lastSyncedEpochMs = now,
+                    lastError = ""
+                )
+            }
+            for (err in result.errors) {
+                if (err.profileId != "legacy_m3u") {
+                    playlistProfileManager.updateProfileMetadata(
+                        id = err.profileId,
+                        lastError = getString(err.error.messageResId)
+                    )
+                }
+            }
+            if (result.fromNetwork && result.channels.isNotEmpty()) {
+                subscriptionCacheStore.save(activeProfileId, result.channels, result.epgUrls)
+            }
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 isLoadingPlaylist = false
+                setTopLoaderActive(false)
                 applyLoadedPlaylist(result, isManualRefresh)
             }
         }
@@ -4468,19 +4731,21 @@ class MainActivity : AppCompatActivity() {
         val wasFocusOnRefresh = isDrawerOpen && currentFocus === btnDrawerRefresh
 
         if (result.fromNetwork && result.channels.isNotEmpty()) {
+            val hadChannels = rawAllChannels.isNotEmpty()
             rawAllChannels = result.channels
             rebuildVisibleChannelsAndCategories()
             refreshActiveAndBrowsingLists(wasFocusInCategories, wasFocusOnRefresh)
-            if (isManualRefresh || stage3Initialized) {
-                loadEpgInBackground(
-                    epgUrls = result.epgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS },
-                    forceNetwork = isManualRefresh,
-                    notifyUser = isManualRefresh
-                )
-            } else {
-                // Stage 3 defers EPG parsing until after the first video frame renders
-                pendingDeferredEpgUrls = result.epgUrls.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS }
-                activeEpgUrls = pendingDeferredEpgUrls
+            if (result.epgUrls.isNotEmpty()) {
+                if (isManualRefresh || stage3Initialized) {
+                    loadEpgInBackground(
+                        epgUrls = result.epgUrls,
+                        forceNetwork = isManualRefresh,
+                        notifyUser = isManualRefresh
+                    )
+                } else {
+                    pendingDeferredEpgUrls = result.epgUrls
+                    activeEpgUrls = result.epgUrls
+                }
             }
 
             if (isManualRefresh) {
@@ -4495,26 +4760,37 @@ class MainActivity : AppCompatActivity() {
                     isError = false,
                     autoHideMs = bannerAutoHideMs()
                 )
-            } else {
+                if (!hadChannels) {
+                    startInitialPlayback()
+                }
+            } else if (!hadChannels || currentChannel == null) {
                 startInitialPlayback()
             }
         } else {
-            if (rawAllChannels.isEmpty()) {
-                val fallback = playlistRepository.getFallbackChannels()
-                val custom = preferencesManager.getCustomChannels()
-                rawAllChannels = (fallback + custom).distinctBy { it.url }
-                rebuildVisibleChannelsAndCategories()
-                refreshActiveAndBrowsingLists(wasFocusInCategories, wasFocusOnRefresh)
+            val firstError = result.errors.firstOrNull()
+            val errorText = if (firstError != null) {
+                val base = getString(firstError.error.messageResId)
+                if (firstError.httpCode >= 400) "$base (HTTP ${firstError.httpCode})" else base
+            } else {
+                getString(R.string.sub_err_no_channels)
             }
 
-            if (isManualRefresh) {
-                showBannerMessage(
-                    message = getString(R.string.msg_refresh_failed),
-                    isError = true,
-                    autoHideMs = bannerAutoHideMs()
+            if (rawAllChannels.isEmpty()) {
+                // Never fall back to built-in Georgian channels; prompt user cleanly with typed error
+                dismissFastSplashOverlay()
+                markIntroContentReady()
+                subscriptionLoginController?.show(
+                    required = !playlistProfileManager.hasAnySubscription(),
+                    initialType = PlaylistProfileManager.TYPE_XTREAM,
+                    initialError = errorText,
+                    hasSavedProfiles = playlistProfileManager.hasAnySubscription()
                 )
-            } else {
-                startInitialPlayback()
+            } else if (isManualRefresh) {
+                showBannerMessage(
+                    message = errorText,
+                    isError = true,
+                    autoHideMs = 4_500L
+                )
             }
         }
     }
@@ -4548,7 +4824,8 @@ class MainActivity : AppCompatActivity() {
         forceNetwork: Boolean = false,
         notifyUser: Boolean = false
     ) {
-        val resolvedUrls = epgUrls.ifEmpty { activeEpgUrls }.ifEmpty { EpgManager.DEFAULT_EPG_MIRRORS }
+        val resolvedUrls = epgUrls.ifEmpty { activeEpgUrls }
+        if (resolvedUrls.isEmpty()) return
         activeEpgUrls = resolvedUrls
         if (isEpgRefreshInFlight && !forceNetwork) return
 
@@ -7512,14 +7789,23 @@ class MainActivity : AppCompatActivity() {
     private fun activePlaylistShortLabel(): String {
         val activeId = playlistProfileManager.getActiveProfileId()
         val profiles = playlistProfileManager.getProfiles()
+        if (profiles.isEmpty()) return getString(R.string.playlists_no_subscriptions)
         return when (activeId) {
-            PlaylistProfileManager.ACTIVE_PRIMARY -> getString(R.string.playlists_mode_primary)
-            PlaylistProfileManager.ACTIVE_ALL -> {
+            PlaylistProfileManager.ACTIVE_ALL,
+            PlaylistProfileManager.ACTIVE_PRIMARY -> {
                 val enabledCount = profiles.count { it.enabled }
-                if (enabledCount > 0) "${getString(R.string.playlists_mode_all)} (+$enabledCount)"
-                else getString(R.string.playlists_mode_primary)
+                "${getString(R.string.playlists_mode_all)} ($enabledCount)"
             }
             else -> profiles.firstOrNull { it.id == activeId }?.name ?: getString(R.string.playlists_mode_all)
+        }
+    }
+
+    private fun formatExpiryDate(epochSec: Long): String {
+        if (epochSec <= 0L) return ""
+        return try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(epochSec * 1000L))
+        } catch (_: Exception) {
+            ""
         }
     }
 
@@ -7530,44 +7816,58 @@ class MainActivity : AppCompatActivity() {
 
         options.add(
             MenuDialogs.MenuOption(
-                title = getString(R.string.playlists_header_active),
-                isHeader = true
-            )
-        )
-        options.add(
-            MenuDialogs.MenuOption(
-                title = getString(R.string.playlists_mode_all),
-                iconRes = if (activeId == PlaylistProfileManager.ACTIVE_ALL) R.drawable.ic_check else 0,
-                isSelected = activeId == PlaylistProfileManager.ACTIVE_ALL,
+                title = getString(R.string.playlists_add_xtream),
+                iconRes = R.drawable.ic_playlist,
+                isSelected = profiles.isEmpty(),
                 onClick = {
-                    playlistProfileManager.setActiveProfileId(PlaylistProfileManager.ACTIVE_ALL)
-                    settingsHubController?.refreshLive()
-                    showBannerMessage(
-                        message = getString(R.string.playlists_switched_msg, getString(R.string.playlists_mode_all)),
-                        isError = false,
-                        autoHideMs = bannerAutoHideMs()
+                    subscriptionLoginController?.show(
+                        required = !hasAnyUserSource(),
+                        initialType = PlaylistProfileManager.TYPE_XTREAM,
+                        hasSavedProfiles = profiles.isNotEmpty()
                     )
-                    loadPlaylist(isManualRefresh = true)
                 }
             )
         )
         options.add(
             MenuDialogs.MenuOption(
-                title = getString(R.string.playlists_mode_primary),
-                iconRes = if (activeId == PlaylistProfileManager.ACTIVE_PRIMARY) R.drawable.ic_check else 0,
-                isSelected = activeId == PlaylistProfileManager.ACTIVE_PRIMARY,
+                title = getString(R.string.playlists_add_m3u),
+                iconRes = R.drawable.ic_playlist,
                 onClick = {
-                    playlistProfileManager.setActiveProfileId(PlaylistProfileManager.ACTIVE_PRIMARY)
-                    settingsHubController?.refreshLive()
-                    showBannerMessage(
-                        message = getString(R.string.playlists_switched_msg, getString(R.string.playlists_mode_primary)),
-                        isError = false,
-                        autoHideMs = bannerAutoHideMs()
+                    subscriptionLoginController?.show(
+                        required = !hasAnyUserSource(),
+                        initialType = PlaylistProfileManager.TYPE_M3U,
+                        hasSavedProfiles = profiles.isNotEmpty()
                     )
-                    loadPlaylist(isManualRefresh = true)
                 }
             )
         )
+
+        if (profiles.size > 1) {
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.playlists_header_active),
+                    isHeader = true
+                )
+            )
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.playlists_mode_all),
+                    iconRes = if (activeId == PlaylistProfileManager.ACTIVE_ALL) R.drawable.ic_check else 0,
+                    isSelected = activeId == PlaylistProfileManager.ACTIVE_ALL,
+                    onClick = {
+                        playlistProfileManager.setActiveProfileId(PlaylistProfileManager.ACTIVE_ALL)
+                        subscriptionCacheStore.clear()
+                        settingsHubController?.refreshLive()
+                        showBannerMessage(
+                            message = getString(R.string.playlists_switched_msg, getString(R.string.playlists_mode_all)),
+                            isError = false,
+                            autoHideMs = bannerAutoHideMs()
+                        )
+                        loadPlaylist(isManualRefresh = true)
+                    }
+                )
+            )
+        }
 
         if (profiles.isNotEmpty()) {
             options.add(
@@ -7578,10 +7878,17 @@ class MainActivity : AppCompatActivity() {
             )
             for (profile in profiles) {
                 val typeTag = if (profile.type == PlaylistProfileManager.TYPE_XTREAM) "Xtream" else "M3U"
-                val stateTag = when {
-                    activeId == profile.id -> "$typeTag · ${getString(R.string.state_on)}"
-                    profile.enabled -> typeTag
-                    else -> "$typeTag · ${getString(R.string.state_off)}"
+                val expiry = formatExpiryDate(profile.expiresAtEpochSec)
+                val statusPart = when {
+                    profile.lastError.isNotBlank() -> profile.lastError.take(24)
+                    profile.accountStatus.isNotBlank() -> profile.accountStatus
+                    else -> ""
+                }
+                val stateTag = buildString {
+                    append(typeTag)
+                    if (statusPart.isNotEmpty()) append(" · ").append(statusPart)
+                    if (expiry.isNotEmpty()) append(" · ").append(expiry)
+                    if (!profile.enabled) append(" · ").append(getString(R.string.state_off))
                 }
                 options.add(
                     MenuDialogs.MenuOption(
@@ -7593,37 +7900,14 @@ class MainActivity : AppCompatActivity() {
                     )
                 )
             }
-        }
-
-        options.add(
-            MenuDialogs.MenuOption(
-                title = getString(R.string.playlists_add_m3u),
-                iconRes = R.drawable.ic_playlist,
-                onClick = {
-                    MenuDialogs.showM3uInputDialog(this, accentColor = currentAccentColor) { url ->
-                        if (WebRemoteServer.isSafeExternalStreamUrl(url)) {
-                            val label = Uri.parse(url).host?.take(28)?.ifEmpty { "M3U" } ?: "M3U"
-                            val added = playlistProfileManager.addM3uProfile(label, url)
-                            if (added != null) {
-                                settingsHubController?.refreshLive()
-                                showBannerMessage(
-                                    message = getString(R.string.m3u_added_msg),
-                                    isError = false,
-                                    autoHideMs = bannerAutoHideMs()
-                                )
-                                loadPlaylist(isManualRefresh = true)
-                            }
-                        } else if (url.isNotEmpty()) {
-                            showBannerMessage(
-                                message = getString(R.string.m3u_invalid_url),
-                                isError = true,
-                                autoHideMs = bannerAutoHideMs()
-                            )
-                        }
-                    }
-                }
+        } else {
+            options.add(
+                MenuDialogs.MenuOption(
+                    title = getString(R.string.playlists_no_subscriptions),
+                    isHeader = true
+                )
             )
-        )
+        }
 
         options.add(
             MenuDialogs.MenuOption(
@@ -7642,13 +7926,47 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPlaylistProfileActionsDialog(profile: PlaylistProfileManager.PlaylistProfile) {
-        val actions = listOf(
+        val actions = ArrayList<MenuDialogs.MenuOption>()
+        if (profile.type == PlaylistProfileManager.TYPE_XTREAM) {
+            if (profile.accountStatus.isNotBlank()) {
+                actions.add(
+                    MenuDialogs.MenuOption(
+                        title = getString(R.string.playlists_status_label, profile.accountStatus),
+                        isHeader = true
+                    )
+                )
+            }
+            val expiry = formatExpiryDate(profile.expiresAtEpochSec)
+            if (expiry.isNotEmpty()) {
+                actions.add(
+                    MenuDialogs.MenuOption(
+                        title = getString(R.string.playlists_expiry_label, expiry),
+                        isHeader = true
+                    )
+                )
+            }
+            if (profile.maxConnections.isNotBlank()) {
+                actions.add(
+                    MenuDialogs.MenuOption(
+                        title = getString(
+                            R.string.playlists_connections_label,
+                            profile.activeConnections.ifBlank { "0" },
+                            profile.maxConnections
+                        ),
+                        isHeader = true
+                    )
+                )
+            }
+        }
+
+        actions.add(
             MenuDialogs.MenuOption(
                 title = getString(R.string.playlists_action_activate),
                 iconRes = R.drawable.ic_check,
                 isSelected = playlistProfileManager.getActiveProfileId() == profile.id,
                 onClick = {
                     playlistProfileManager.setActiveProfileId(profile.id)
+                    subscriptionCacheStore.clear()
                     settingsHubController?.refreshLive()
                     showBannerMessage(
                         message = getString(R.string.playlists_switched_msg, profile.name),
@@ -7657,33 +7975,68 @@ class MainActivity : AppCompatActivity() {
                     )
                     loadPlaylist(isManualRefresh = true)
                 }
-            ),
+            )
+        )
+        actions.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_action_edit),
+                iconRes = R.drawable.ic_settings,
+                onClick = {
+                    subscriptionLoginController?.show(
+                        required = false,
+                        initialType = profile.type,
+                        editProfile = profile,
+                        hasSavedProfiles = true
+                    )
+                }
+            )
+        )
+        actions.add(
+            MenuDialogs.MenuOption(
+                title = getString(R.string.playlists_action_refresh),
+                iconRes = R.drawable.ic_refresh,
+                onClick = {
+                    playlistProfileManager.setActiveProfileId(profile.id)
+                    loadPlaylist(isManualRefresh = true)
+                }
+            )
+        )
+        actions.add(
             MenuDialogs.MenuOption(
                 title = if (profile.enabled) getString(R.string.playlists_action_toggle_off)
                 else getString(R.string.playlists_action_toggle_on),
                 iconRes = R.drawable.ic_playlist,
                 onClick = {
                     playlistProfileManager.toggleProfileEnabled(profile.id)
+                    subscriptionCacheStore.clear()
                     settingsHubController?.refreshLive()
                     loadPlaylist(isManualRefresh = true)
                 }
-            ),
+            )
+        )
+        actions.add(
             MenuDialogs.MenuOption(
                 title = getString(R.string.playlists_action_delete),
                 iconRes = R.drawable.ic_close,
                 isDestructive = true,
                 onClick = {
                     playlistProfileManager.deleteProfile(profile.id)
+                    subscriptionCacheStore.clear()
                     settingsHubController?.refreshLive()
                     showBannerMessage(
                         message = getString(R.string.playlists_deleted_msg),
                         isError = false,
                         autoHideMs = bannerAutoHideMs()
                     )
-                    loadPlaylist(isManualRefresh = true)
+                    if (!hasAnyUserSource()) {
+                        handleAllSubscriptionsRemoved()
+                    } else {
+                        loadPlaylist(isManualRefresh = true)
+                    }
                 }
             )
         )
+
         MenuDialogs.showListMenu(
             activity = this,
             title = profile.name,
@@ -7791,6 +8144,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (subscriptionLoginController?.isShowing() == true) {
+            // Allow standard Android D-pad/Enter/IME routing directly inside the login screen
+            return super.dispatchKeyEvent(event)
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             cancelIdleScreensaverTimer()
             if (event.repeatCount == 0 && ::uiSoundEngine.isInitialized) {
@@ -7822,6 +8179,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleBackAction() {
+        val loginCtrl = subscriptionLoginController
+        if (loginCtrl != null && loginCtrl.isShowing()) {
+            if (loginCtrl.canDismissWithBack()) {
+                loginCtrl.hide()
+            }
+            return
+        }
         if (::overlayCoordinator.isInitialized && overlayCoordinator.isUnavailableOverlayVisible()) {
             overlayCoordinator.hideUnavailableOverlay(immediate = false)
             return
@@ -8087,8 +8451,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val PLAYLIST_URL =
-            "https://raw.githubusercontent.com/gmepar/CurlyPlay/main/channels.json"
         private const val DEFAULT_USER_AGENT = PlayerConfigHelper.IPTV_USER_AGENT
         private val EPG_RETRY_DELAYS_MS = longArrayOf(20_000L, 60_000L, 180_000L)
         private const val REQ_WRITE_EXTERNAL_STORAGE = 2001

@@ -228,7 +228,7 @@ class EpgManager(private val cacheDir: File? = null) {
             )
         }
 
-        val resolvedUrls = buildMirrorUrlList(epgUrls)
+        val resolvedUrls = epgUrls.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (resolvedUrls.isEmpty()) {
             return LoadResult(false, programsByChannelLower.size, 0, false, Status.EMPTY)
         }

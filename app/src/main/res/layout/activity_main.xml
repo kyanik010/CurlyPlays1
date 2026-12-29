@@ -2725,6 +2725,9 @@
 
     </FrameLayout>
 
+    <!-- Full-screen Arabic RTL IPTV Subscription Login Overlay (Xtream Codes & M3U) -->
+    <include layout="@layout/view_subscription_login" />
+
     <!-- Cinema-Grade Minimalist Startup Splash (unobstructed 104dp logo + wordmark + gliding beam) -->
     <FrameLayout
         android:id="@+id/fastSplashOverlay"
