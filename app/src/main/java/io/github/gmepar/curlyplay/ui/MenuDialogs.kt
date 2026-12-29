@@ -882,7 +882,7 @@ object MenuDialogs {
         tvTimeDuration.text = "${fmt.format(Date(program.startMs))}–${fmt.format(Date(program.endMs))} · $durText"
 
         pillLive.visibility = if (isLive) View.VISIBLE else View.GONE
-        val catLabel = program.category.ifBlank { channel.category }
+        val catLabel = CategoryAdapter.localizeCategory(program.category.ifBlank { channel.category })
         if (catLabel.isNotBlank()) {
             tvCategory.text = catLabel
             tvCategory.visibility = View.VISIBLE

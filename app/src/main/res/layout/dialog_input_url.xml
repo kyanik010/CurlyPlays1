@@ -63,6 +63,8 @@
             android:paddingBottom="10dp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_muted"
+            android:textAlignment="viewStart"
+            android:textDirection="ltr"
             android:textSize="14sp" />
 
         <LinearLayout

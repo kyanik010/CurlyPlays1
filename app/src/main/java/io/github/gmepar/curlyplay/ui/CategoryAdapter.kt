@@ -171,7 +171,11 @@ class CategoryAdapter(
             }
 
             ivIcon.setImageResource(iconForItem(item))
-            tvTitle.text = item.title
+            tvTitle.text = if (item.type == CategoryType.CATEGORY) {
+                localizeCategory(item.title)
+            } else {
+                item.title
+            }
             tvTitle.setTextSize(
                 TypedValue.COMPLEX_UNIT_PX,
                 itemView.resources.getDimension(
@@ -228,5 +232,21 @@ class CategoryAdapter(
 
     companion object {
         private const val PAYLOAD_SELECTION = "selection"
+
+        fun localizeCategory(raw: String): String = when (raw.trim()) {
+            "ქართული" -> "قنوات جورجية"
+            "სპორტი" -> "الرياضة"
+            "გასართობი" -> "الترفيه"
+            "დოკუმენტური" -> "الوثائقيات"
+            "კინო და სერიალები" -> "الأفلام والمسلسلات"
+            "მუსიკა" -> "الموسيقى"
+            "სიახლეები" -> "الأخبار"
+            "ანიმაცია" -> "الرسوم المتحركة"
+            "რუსული კინო" -> "أفلام روسية"
+            "რუსული დოკუმენტური" -> "وثائقيات روسية"
+            "რადიო" -> "الراديو"
+            "რუსული" -> "قنوات روسية"
+            else -> raw
+        }
     }
 }

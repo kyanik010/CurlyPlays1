@@ -8,7 +8,7 @@ Reads:
   - epg.xml.gz (optional personal XMLTV EPG to compute exact EPG coverage)
   - health-status.json (optional weekly health check report)
 
-Outputs a zero-dependency, responsive dark Georgian static dashboard at docs/index.html
+Outputs a zero-dependency, responsive dark Arabic RTL static dashboard at docs/index.html
 with an embedded snapshot plus optional live refresh of health-status.json in the browser.
 """
 from __future__ import annotations
@@ -296,7 +296,7 @@ def render_qr_svg(payload: str, size_px: int = 164) -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vb} {vb}" '
         f'width="{size_px}" height="{size_px}" role="img" '
-        f'aria-label="QR კოდი CurlyPlay APK ჩამოტვირთვისთვის">'
+        f'aria-label="رمز QR لتحميل تطبيق CurlyPlay APK">'
         f'<rect width="{vb}" height="{vb}" fill="#ffffff" rx="2"/>'
         f'<path fill="#0b0d14" d="{path_d}"/>'
         f"</svg>"
@@ -477,23 +477,23 @@ def render_html(snapshot: dict[str, Any]) -> str:
     generated_utc = snapshot["generatedUtc"]
     qr_svg = render_qr_svg(SHORT_DOWNLOAD_URL, size_px=152)
     downloader_badge_html = (
-        f'<div class="dl-code-pill">Downloader კოდი: <strong>{DOWNLOADER_CODE}</strong></div>'
+        f'<div class="dl-code-pill">رمز Downloader: <strong dir="ltr">{DOWNLOADER_CODE}</strong></div>'
         if DOWNLOADER_CODE.strip()
         else ""
     )
 
     return f"""<!DOCTYPE html>
-<html lang="ka">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101218">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="apple-touch-icon" href="assets/logo.png">
-<title>CurlyPlay — არხების სტატუსი და გადმოწერა</title>
+<title>CurlyPlay — حالة القنوات والتحميل</title>
 <style>
 :root{{--bg:#101218;--surface:#161923;--surface2:#1e2230;--border:rgba(255,255,255,.10);--border-hi:rgba(255,255,255,.22);--text:#f5f6fa;--sub:#a4a9be;--muted:#71768c;--green:#34d399;--green-bg:rgba(52,211,153,.14);--red:#fb7185;--red-bg:rgba(251,113,133,.14);--amber:#fbbf24;--amber-bg:rgba(251,191,36,.14);--blue:#60a5fa;--blue-bg:rgba(96,165,250,.14)}}
-*{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Georgian',sans-serif}}
+*{{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Noto Sans Arabic','Cairo','Tajawal','Segoe UI',Roboto,sans-serif}}
 body{{background:radial-gradient(circle at 18% 0%,#1d2133 0%,#101218 52%);color:var(--text);min-height:100vh;padding:24px 16px 56px;line-height:1.5}}
 .wrap{{max-width:1120px;margin:0 auto}}
 .hero{{background:linear-gradient(145deg,rgba(28,32,46,.95),rgba(20,23,33,.96));border:1px solid var(--border);border-radius:24px;padding:26px 26px;margin-bottom:18px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;box-shadow:0 20px 50px rgba(0,0,0,.35)}}
@@ -502,7 +502,7 @@ body{{background:radial-gradient(circle at 18% 0%,#1d2133 0%,#101218 52%);color:
 .logo{{width:48px;height:48px;border-radius:14px;background:#1f2335;border:1px solid var(--border-hi);overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0}}
 .logo img{{width:100%;height:100%;object-fit:cover;display:block}}
 .brand-title{{font-size:26px;font-weight:800;letter-spacing:.2px}}
-.ver-pill{{font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid var(--border-hi);color:#fff}}
+.ver-pill{{font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid var(--border-hi);color:#fff;direction:ltr;unicode-bidi:isolate}}
 .live-pill{{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--green-bg);border:1px solid rgba(52,211,153,.35);color:var(--green)}}
 .hero-notes{{font-size:13px;color:var(--sub);max-width:660px}}
 .cta-col{{display:flex;flex-wrap:wrap;gap:10px;align-items:center}}
@@ -519,17 +519,17 @@ body{{background:radial-gradient(circle at 18% 0%,#1d2133 0%,#101218 52%);color:
 .install-title{{font-size:21px;font-weight:800;color:#fff;margin-bottom:6px}}
 .install-sub{{font-size:13px;color:var(--sub);max-width:560px;margin-bottom:16px}}
 .install-actions{{display:flex;flex-wrap:wrap;align-items:center;gap:10px}}
-.dl-short-pill{{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:#0e111a;border:1px solid var(--border-hi);font-family:monospace;font-size:13px;color:#e6ecff}}
+.dl-short-pill{{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:#0e111a;border:1px solid var(--border-hi);font-family:monospace;font-size:13px;color:#e6ecff;direction:ltr;unicode-bidi:isolate}}
 .dl-code-pill{{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:6px 12px;border-radius:999px;background:var(--amber-bg);border:1px solid rgba(251,191,36,.35);color:var(--amber);font-size:12px}}
 .qr-box{{display:flex;flex-direction:column;align-items:center;gap:8px;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:18px;padding:12px 14px;flex-shrink:0}}
 .qr-frame{{background:#fff;border-radius:12px;padding:6px;line-height:0;box-shadow:0 8px 24px rgba(0,0,0,.32)}}
 .qr-cap{{font-size:11px;font-weight:700;color:var(--sub);text-align:center}}
 .install-methods{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}}
 .method-card{{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:16px;padding:15px 16px}}
-.method-num{{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:11px;font-weight:800;margin-right:8px}}
+.method-num{{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:11px;font-weight:800;margin-inline-end:8px;flex-shrink:0}}
 .method-hdr{{display:flex;align-items:center;font-size:13.5px;font-weight:700;color:#fff;margin-bottom:7px}}
 .method-txt{{font-size:12.5px;color:var(--sub);line-height:1.5}}
-.method-code{{display:block;margin-top:8px;padding:7px 10px;border-radius:10px;background:#0c0f17;border:1px solid var(--border);font-family:monospace;font-size:11.5px;color:#dbe4ff;overflow-x:auto;white-space:nowrap}}
+.method-code{{display:block;margin-top:8px;padding:7px 10px;border-radius:10px;background:#0c0f17;border:1px solid var(--border);font-family:monospace;font-size:11.5px;color:#dbe4ff;overflow-x:auto;white-space:nowrap;direction:ltr;text-align:left}}
 .kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}}
 .kpi{{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:18px 18px 16px}}
 .kpi-lbl{{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:8px}}
@@ -548,13 +548,13 @@ body{{background:radial-gradient(circle at 18% 0%,#1d2133 0%,#101218 52%);color:
 .table-count{{font-size:13px;font-weight:700;color:var(--sub)}}
 .table-wrap{{overflow-x:auto}}
 table{{width:100%;border-collapse:collapse;min-width:640px}}
-th{{text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.02)}}
+th{{text-align:start;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.02)}}
 td{{padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px;vertical-align:middle}}
 tr:last-child td{{border-bottom:none}}
 tr:hover td{{background:rgba(255,255,255,.03)}}
-.ch-num{{font-family:monospace;font-size:12px;color:var(--muted);width:48px}}
+.ch-num{{font-family:monospace;font-size:12px;color:var(--muted);width:48px;direction:ltr;unicode-bidi:isolate}}
 .ch-name{{font-weight:700;color:#fff}}
-.ch-epg-id{{font-size:11px;color:var(--muted);font-family:monospace;margin-top:2px}}
+.ch-epg-id{{font-size:11px;color:var(--muted);font-family:monospace;margin-top:2px;direction:ltr;unicode-bidi:isolate;text-align:start}}
 .tag{{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}}
 .tag.cat{{background:rgba(255,255,255,.07);color:var(--sub);border:1px solid var(--border)}}
 .tag.online{{background:var(--green-bg);color:var(--green);border:1px solid rgba(52,211,153,.35)}}
@@ -563,7 +563,7 @@ tr:hover td{{background:rgba(255,255,255,.03)}}
 .tag.epg{{background:var(--blue-bg);color:var(--blue);border:1px solid rgba(96,165,250,.32)}}
 .tag.none{{background:rgba(255,255,255,.04);color:var(--muted);border:1px solid var(--border)}}
 .dot{{width:6px;height:6px;border-radius:50%;background:currentColor}}
-.detail-txt{{font-size:12px;color:var(--sub);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.detail-txt{{font-size:12px;color:var(--sub);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;unicode-bidi:isolate;text-align:start}}
 .empty-row{{text-align:center;padding:32px 16px;color:var(--sub);font-size:14px}}
 .footer{{margin-top:24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-size:12px;padding:0 4px}}
 .footer a{{color:var(--sub);text-decoration:none}}
@@ -578,7 +578,7 @@ tr:hover td{{background:rgba(255,255,255,.03)}}
     <div class="brand-col">
       <div class="brand-row">
         <div class="logo">
-          <img src="assets/logo.png" alt="CurlyPlay Logo" width="48" height="48">
+          <img src="assets/logo.png" alt="شعار CurlyPlay" width="48" height="48">
         </div>
         <h1 class="brand-title">CurlyPlay</h1>
         <span class="ver-pill" id="heroVersion">v{version_name}</span>
@@ -587,98 +587,98 @@ tr:hover td{{background:rgba(255,255,255,.03)}}
       <p class="hero-notes" id="heroNotes">{notes}</p>
     </div>
     <div class="cta-col">
-      <a class="cta-btn primary" id="apkLink" href="{apk_url}">ჩამოტვირთე CurlyPlay APK (v{version_name})</a>
-      <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay" target="_blank" rel="noopener noreferrer">GitHub რეპოზიტორია</a>
-      <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay/releases" target="_blank" rel="noopener noreferrer">ყველა ვერსია</a>
+      <a class="cta-btn primary" id="apkLink" href="{apk_url}">تحميل CurlyPlay APK (v{version_name})</a>
+      <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay" target="_blank" rel="noopener noreferrer">مستودع GitHub</a>
+      <a class="cta-btn secondary" href="https://github.com/gmepar/CurlyPlay/releases" target="_blank" rel="noopener noreferrer">جميع الإصدارات</a>
     </div>
   </header>
 
-  <section class="install-hub" aria-label="სწრაფი დაყენება ტელევიზორზე">
+  <section class="install-hub" aria-label="تثبيت سريع على التلفاز">
     <div class="install-top">
       <div class="install-copy">
-        <div class="install-eyebrow"><span class="dot"></span>1-კლიკიანი დაყენება · Android TV / Google TV / Fire TV</div>
-        <h2 class="install-title">სწრაფი დაყენება ტელევიზორზე</h2>
-        <p class="install-sub">გამოიყენეთ პირდაპირი მოკლე ბმული Downloader აპში ან დაასკანერეთ QR კოდი ტელეფონით. დაყენების შემდეგ ყველა განახლება 1 კლიკით პირდაპირ აპიდან ხდება.</p>
+        <div class="install-eyebrow"><span class="dot"></span>تثبيت بنقرة واحدة · Android TV / Google TV / Fire TV</div>
+        <h2 class="install-title">تثبيت سريع على التلفاز</h2>
+        <p class="install-sub">استخدم الرابط المختصر المباشر داخل تطبيق Downloader أو امسح رمز QR بهاتفك. بعد التثبيت تصلك جميع التحديثات بنقرة واحدة مباشرة من داخل التطبيق.</p>
         <div class="install-actions">
-          <a class="cta-btn primary" href="dl.html">ჩამოტვირთე CurlyPlay APK</a>
+          <a class="cta-btn primary" href="dl.html">تحميل تطبيق CurlyPlay (APK)</a>
           <span class="dl-short-pill">{SHORT_DOWNLOAD_DISPLAY}</span>
         </div>
         {downloader_badge_html}
       </div>
       <div class="qr-box">
         <div class="qr-frame">{qr_svg}</div>
-        <div class="qr-cap">დაასკანერე ტელეფონით · პირდაპირი APK</div>
+        <div class="qr-cap">امسح بالهاتف · ملف APK مباشر</div>
       </div>
     </div>
     <div class="install-methods">
       <div class="method-card">
-        <div class="method-hdr"><span class="method-num">1</span>Downloader აპით (ტელევიზორიდან)</div>
-        <p class="method-txt">გახსენით <strong>Downloader by AFTVnews</strong> ტელევიზორზე, შეიყვანეთ მოკლე მისამართი და დააჭირეთ Go — APK ავტომატურად ჩამოიტვირთება:</p>
+        <div class="method-hdr"><span class="method-num">1</span>عبر تطبيق Downloader (من التلفاز)</div>
+        <p class="method-txt">افتح تطبيق <strong>Downloader by AFTVnews</strong> على التلفاز، وأدخل الرابط المختصر ثم اضغط Go ليبدأ تحميل ملف APK تلقائياً:</p>
         <code class="method-code">{SHORT_DOWNLOAD_DISPLAY}</code>
       </div>
       <div class="method-card">
-        <div class="method-hdr"><span class="method-num">2</span>ტელეფონიდან ტელევიზორზე</div>
-        <p class="method-txt">დაასკანერეთ ზედა QR კოდი ტელეფონით APK-ის ჩამოსატვირთად, შემდეგ გადაგზავნეთ ტელევიზორზე აპით <strong>Send Files to TV</strong> ან <strong>LocalSend</strong>.</p>
+        <div class="method-hdr"><span class="method-num">2</span>من الهاتف إلى التلفاز</div>
+        <p class="method-txt">امسح رمز QR أعلاه بهاتفك لتحميل ملف APK، ثم أرسله إلى التلفاز عبر تطبيق <strong>Send Files to TV</strong> أو <strong>LocalSend</strong>.</p>
       </div>
       <div class="method-card">
-        <div class="method-hdr"><span class="method-num">3</span>კომპიუტერიდან (ADB)</div>
-        <p class="method-txt">დეველოპერებისთვის და სწრაფი განახლებისთვის USB ან ქსელური ADB-ით:</p>
+        <div class="method-hdr"><span class="method-num">3</span>من الحاسوب (ADB)</div>
+        <p class="method-txt">للمطورين وللتحديث السريع عبر USB أو الشبكة باستخدام ADB:</p>
         <code class="method-code">adb install -r CurlyPlay-release.apk</code>
       </div>
     </div>
   </section>
 
-  <section class="kpis" aria-label="სტატისტიკა">
+  <section class="kpis" aria-label="الإحصاءات">
     <div class="kpi">
-      <div class="kpi-lbl">სულ არხები</div>
+      <div class="kpi-lbl">إجمالي القنوات</div>
       <div class="kpi-val" id="kpiTotal">{summary["total"]}</div>
-      <div class="kpi-sub" id="kpiCats">{summary["categories"]} კატეგორია</div>
+      <div class="kpi-sub" id="kpiCats">{summary["categories"]} تصنيفاً</div>
     </div>
     <div class="kpi">
-      <div class="kpi-lbl">მუშა / გათიშული</div>
+      <div class="kpi-lbl">نشطة / متوقفة</div>
       <div class="kpi-val" id="kpiHealth">—</div>
-      <div class="kpi-sub" id="kpiHealthSub">შემოწმების მონაცემები</div>
+      <div class="kpi-sub" id="kpiHealthSub">بيانات الفحص</div>
     </div>
     <div class="kpi">
-      <div class="kpi-lbl">EPG დაფარვა</div>
-      <div class="kpi-val" id="kpiEpg">{summary["epgCovered"]} / {summary["total"]}</div>
-      <div class="kpi-sub" id="kpiEpgSub">{summary["epgPercent"]}% · {summary["epgPrograms"]} გადაცემა</div>
+      <div class="kpi-lbl">تغطية دليل البرامج EPG</div>
+      <div class="kpi-val" id="kpiEpg" dir="ltr" style="unicode-bidi:isolate;text-align:start">{summary["epgCovered"]} / {summary["total"]}</div>
+      <div class="kpi-sub" id="kpiEpgSub">{summary["epgPercent"]}% · {summary["epgPrograms"]} برنامجاً</div>
     </div>
     <div class="kpi">
-      <div class="kpi-lbl">ბოლო განახლება</div>
-      <div class="kpi-val" id="kpiVer" style="font-size:22px">v{version_name}</div>
-      <div class="kpi-sub" id="kpiUpdated">{generated_utc}</div>
+      <div class="kpi-lbl">آخر تحديث</div>
+      <div class="kpi-val" id="kpiVer" style="font-size:22px;direction:ltr;unicode-bidi:isolate;text-align:start">v{version_name}</div>
+      <div class="kpi-sub" style="direction:ltr;unicode-bidi:isolate;text-align:start" id="kpiUpdated">{generated_utc}</div>
     </div>
   </section>
 
   <section class="controls">
     <div class="pill-row">
-      <button class="fpill active" id="fAll" onclick="setStatusFilter('all')">ყველა</button>
-      <button class="fpill" id="fOnline" onclick="setStatusFilter('online')">მუშა</button>
-      <button class="fpill" id="fOffline" onclick="setStatusFilter('offline')">გათიშული</button>
-      <button class="fpill" id="fEpg" onclick="setStatusFilter('epg')">EPG-ით</button>
+      <button class="fpill active" id="fAll" onclick="setStatusFilter('all')">الكل</button>
+      <button class="fpill" id="fOnline" onclick="setStatusFilter('online')">نشطة</button>
+      <button class="fpill" id="fOffline" onclick="setStatusFilter('offline')">متوقفة</button>
+      <button class="fpill" id="fEpg" onclick="setStatusFilter('epg')">مع EPG</button>
     </div>
     <div class="filter-inputs">
-      <select id="catSelect" onchange="renderTable()" aria-label="კატეგორია"></select>
-      <input id="searchInput" type="search" placeholder="არხის ან კატეგორიის ძებნა..." oninput="renderTable()">
+      <select id="catSelect" onchange="renderTable()" aria-label="التصنيف"></select>
+      <input id="searchInput" type="search" placeholder="ابحث عن قناة أو تصنيف…" oninput="renderTable()">
     </div>
   </section>
 
   <section class="table-card">
     <div class="table-hdr">
-      <div class="table-count" id="shownCount">არხები</div>
-      <div class="table-count" id="healthSourceNote">სტატუსის დაფა</div>
+      <div class="table-count" id="shownCount">القنوات</div>
+      <div class="table-count" id="healthSourceNote">لوحة الحالة</div>
     </div>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             <th>#</th>
-            <th>არხი</th>
-            <th>კატეგორია</th>
-            <th>სტატუსი</th>
+            <th>القناة</th>
+            <th>التصنيف</th>
+            <th>الحالة</th>
             <th>EPG</th>
-            <th>დეტალები</th>
+            <th>التفاصيل</th>
           </tr>
         </thead>
         <tbody id="channelTbody"></tbody>
@@ -687,8 +687,8 @@ tr:hover td{{background:rgba(255,255,255,.03)}}
   </section>
 
   <footer class="footer">
-    <span>აპლიკაცია შექმნილია გიგი მეფარიშვილის მიერ</span>
-    <span><a href="https://github.com/gmepar/CurlyPlay">GitHub · gmepar/CurlyPlay</a></span>
+    <span>تم تطوير التطبيق بواسطة Gigi Meparishvili</span>
+    <span><a href="https://github.com/gmepar/CurlyPlay" dir="ltr" style="unicode-bidi:isolate">GitHub · gmepar/CurlyPlay</a></span>
   </footer>
 </div>
 
@@ -698,19 +698,39 @@ const SNAPSHOT=JSON.parse(document.getElementById('snapshotData').textContent);
 let statusFilter='all';
 let channels=SNAPSHOT.channels||[];
 
+const CAT_AR={{
+  'ქართული':'قنوات جورجية',
+  'სპორტი':'الرياضة',
+  'გასართობი':'الترفيه',
+  'დოკუმენტური':'الوثائقيات',
+  'კინო და სერიალები':'الأفلام والمسلسلات',
+  'მუსიკა':'الموسيقى',
+  'სიახლეები':'الأخبار',
+  'ანიმაცია':'الرسوم المتحركة',
+  'რუსული კინო':'أفلام روسية',
+  'რუსული დოკუმენტური':'وثائقيات روسية',
+  'რადიო':'الراديو',
+  'რუსული':'قنوات روسية',
+  'სხვა':'أخرى'
+}};
+function localizeCategory(raw){{
+  return CAT_AR[raw]||raw;
+}}
+
+
 function populateCategories(){{
   const sel=document.getElementById('catSelect');
   sel.textContent='';
   const allOpt=document.createElement('option');
   allOpt.value='ALL';
-  allOpt.textContent='ყველა კატეგორია ('+channels.length+')';
+  allOpt.textContent='جميع التصنيفات ('+channels.length+')';
   sel.appendChild(allOpt);
   const counts={{}};
   channels.forEach(c=>{{counts[c.category]=(counts[c.category]||0)+1;}});
   (SNAPSHOT.categories||[]).forEach(cat=>{{
     const opt=document.createElement('option');
     opt.value=cat;
-    opt.textContent=cat+' ('+(counts[cat]||0)+')';
+    opt.textContent=localizeCategory(cat)+' ('+(counts[cat]||0)+')';
     sel.appendChild(opt);
   }});
 }}
@@ -728,16 +748,16 @@ function refreshKpis(){{
   if(checked>0){{
     const pct=Math.round((online*1000)/checked)/10;
     healthEl.textContent=online+' / '+offline;
-    healthSub.textContent=pct+'% მუშა ('+checked+' შემოწმებული)';
+    healthSub.textContent=pct+'% نشطة ('+checked+' تم فحصها)';
   }}else{{
-    healthEl.textContent='მოლოდინში';
-    healthSub.textContent='ყოველკვირეული შემოწმება ჯერ არ გაშვებულა';
+    healthEl.textContent='قيد الانتظار';
+    healthSub.textContent='لم يُجرَ الفحص الأسبوعي بعد';
   }}
-  document.getElementById('fAll').textContent='ყველა ('+channels.length+')';
-  document.getElementById('fOnline').textContent='მუშა ('+online+')';
-  document.getElementById('fOffline').textContent='გათიშული ('+offline+')';
+  document.getElementById('fAll').textContent='الكل ('+channels.length+')';
+  document.getElementById('fOnline').textContent='نشطة ('+online+')';
+  document.getElementById('fOffline').textContent='متوقفة ('+offline+')';
   const epgCnt=channels.filter(c=>c.hasEpg).length;
-  document.getElementById('fEpg').textContent='EPG-ით ('+epgCnt+')';
+  document.getElementById('fEpg').textContent='مع EPG ('+epgCnt+')';
   const updated=SNAPSHOT.healthLastRunUtc||SNAPSHOT.generatedUtc||'';
   if(updated)document.getElementById('kpiUpdated').textContent=updated;
 }}
@@ -776,19 +796,19 @@ function renderTable(){{
     if(statusFilter==='offline'&&c.status!=='offline')return false;
     if(statusFilter==='epg'&&!c.hasEpg)return false;
     if(q){{
-      const hay=((c.name||'')+' '+(c.category||'')+' '+(c.epgId||'')).toLowerCase();
+      const hay=((c.name||'')+' '+(c.category||'')+' '+localizeCategory(c.category||'')+' '+(c.epgId||'')).toLowerCase();
       if(!hay.includes(q))return false;
     }}
     return true;
   }});
 
-  document.getElementById('shownCount').textContent='ნაჩვენებია: '+filtered.length+' / '+channels.length;
+  document.getElementById('shownCount').textContent='المعروض: '+filtered.length+' / '+channels.length;
   if(!filtered.length){{
     const tr=document.createElement('tr');
     const td=document.createElement('td');
     td.colSpan=6;
     td.className='empty-row';
-    td.textContent='არჩეულ ფილტრში არხი ვერ მოიძებნა';
+    td.textContent='لم يُعثر على قنوات مطابقة للتصفية المحددة';
     tr.appendChild(td);
     tbody.appendChild(tr);
     return;
@@ -814,12 +834,12 @@ function renderTable(){{
     }}
 
     const tdCat=document.createElement('td');
-    tdCat.appendChild(makeTag('cat',c.category,false));
+    tdCat.appendChild(makeTag('cat',localizeCategory(c.category),false));
 
     const tdSt=document.createElement('td');
-    if(c.status==='online')tdSt.appendChild(makeTag('online','მუშა',true));
-    else if(c.status==='offline')tdSt.appendChild(makeTag('offline','გათიშული',true));
-    else tdSt.appendChild(makeTag('unknown','უცნობი',true));
+    if(c.status==='online')tdSt.appendChild(makeTag('online','نشطة',true));
+    else if(c.status==='offline')tdSt.appendChild(makeTag('offline','متوقفة',true));
+    else tdSt.appendChild(makeTag('unknown','غير معروفة',true));
 
     const tdEpg=document.createElement('td');
     tdEpg.appendChild(c.hasEpg?makeTag('epg','EPG',false):makeTag('none','—',false));
@@ -828,9 +848,9 @@ function renderTable(){{
     const det=document.createElement('div');
     det.className='detail-txt';
     const parts=[];
-    if(c.backupCount>0)parts.push('+'+c.backupCount+' სათადარიგო');
+    if(c.backupCount>0)parts.push('+'+c.backupCount+' احتياطي');
     if(c.detail)parts.push(c.detail);
-    else if(c.fails>0)parts.push('შეფერხება x'+c.fails);
+    else if(c.fails>0)parts.push('تعثر x'+c.fails);
     det.textContent=parts.length?parts.join(' · '):'—';
     tdDet.appendChild(det);
 
@@ -866,7 +886,7 @@ async function tryLiveHealthRefresh(){{
     }});
     if(updatedAny){{
       if(h.lastRunUtc)SNAPSHOT.healthLastRunUtc=h.lastRunUtc;
-      document.getElementById('healthSourceNote').textContent='Live health-status.json სინქრონიზებულია';
+      document.getElementById('healthSourceNote').textContent='تمت مزامنة health-status.json مباشرة';
       refreshKpis();
       renderTable();
     }}

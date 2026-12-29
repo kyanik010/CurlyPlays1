@@ -141,6 +141,7 @@
                 android:paddingEnd="8dp"
                 android:paddingBottom="2dp"
                 android:textColor="@color/text_secondary"
+                android:textDirection="ltr"
                 android:textSize="11sp"
                 android:typeface="monospace"
                 android:visibility="gone" />
@@ -183,6 +184,7 @@
             android:includeFontPadding="true"
             android:maxLines="1"
             android:textColor="@color/text_muted"
+            android:textDirection="ltr"
             android:textSize="11sp"
             android:typeface="monospace"
             android:visibility="gone" />

@@ -160,6 +160,7 @@
             android:includeFontPadding="true"
             android:maxLines="1"
             android:textColor="@color/text_secondary"
+            android:textDirection="ltr"
             android:textSize="11sp"
             android:typeface="monospace" />
 

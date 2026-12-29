@@ -8,14 +8,14 @@ import org.junit.Test
 class SubtitleSyncHelperTest {
 
     @Test
-    fun clampOffsetMs_andFormatOffsetSeconds_respectBoundsAndGeorgianFormatting() {
+    fun clampOffsetMs_andFormatOffsetSeconds_respectBoundsAndArabicFormatting() {
         assertEquals(SubtitleSyncHelper.MIN_OFFSET_MS, SubtitleSyncHelper.clampOffsetMs(-25_000))
         assertEquals(SubtitleSyncHelper.MAX_OFFSET_MS, SubtitleSyncHelper.clampOffsetMs(25_000))
         assertEquals(1_500, SubtitleSyncHelper.clampOffsetMs(1_500))
 
-        assertEquals("+1.5 წმ", SubtitleSyncHelper.formatOffsetSeconds(1_500))
-        assertEquals("-0.5 წმ", SubtitleSyncHelper.formatOffsetSeconds(-500))
-        assertEquals("0.0 წმ", SubtitleSyncHelper.formatOffsetSeconds(0))
+        assertEquals("+1.5 ث", SubtitleSyncHelper.formatOffsetSeconds(1_500))
+        assertEquals("-0.5 ث", SubtitleSyncHelper.formatOffsetSeconds(-500))
+        assertEquals("0.0 ث", SubtitleSyncHelper.formatOffsetSeconds(0))
     }
 
     @Test

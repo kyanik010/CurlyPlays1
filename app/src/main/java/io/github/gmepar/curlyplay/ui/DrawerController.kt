@@ -441,8 +441,12 @@ class DrawerController(
 
     fun updateBrowsingChannels(categoryKey: String) {
         browsingChannels = getChannelsForCategory(categoryKey)
-        val catTitle = categories.firstOrNull { it.key == categoryKey }?.title
-            ?: context.getString(R.string.category_all)
+        val activeCat = categories.firstOrNull { it.key == categoryKey }
+        val catTitle = when {
+            activeCat == null -> context.getString(R.string.category_all)
+            activeCat.type == CategoryType.CATEGORY -> CategoryAdapter.localizeCategory(activeCat.title)
+            else -> activeCat.title
+        }
         tvCategoryHeader.text = catTitle
         tvCategoryCountPill.text = browsingChannels.size.toString()
 

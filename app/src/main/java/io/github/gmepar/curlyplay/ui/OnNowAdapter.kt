@@ -157,7 +157,7 @@ class OnNowAdapter(
             val num = if (ch.number > 0) ch.number else position + 1
             tvFallback.text = num.toString()
             tvChannel.text = ch.name
-            val catLabel = prog.category.ifEmpty { ch.category }
+            val catLabel = CategoryAdapter.localizeCategory(prog.category.ifEmpty { ch.category })
             tvChannelCat.text = if (catLabel.isNotBlank()) "#$num · $catLabel" else "#$num"
             tvChannel.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 17f else 15f)
             tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 17f else 15f)

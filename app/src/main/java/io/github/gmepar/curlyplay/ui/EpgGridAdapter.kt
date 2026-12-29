@@ -157,7 +157,7 @@ class EpgGridAdapter(
 
             val num = if (channel.number > 0) channel.number else position + 1
             tvNumber.text = num.toString()
-            tvNumberSub.text = "#$num · ${channel.category}"
+            tvNumberSub.text = "#$num · ${CategoryAdapter.localizeCategory(channel.category)}"
             tvChannel.text = channel.name
             tvChannel.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 17.5f else 15f)
             tvCurrTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (largeText) 16f else 14f)

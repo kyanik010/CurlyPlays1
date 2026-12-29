@@ -84,7 +84,7 @@ class PlaylistProfileManager(
     fun addM3uProfile(name: String, url: String): PlaylistProfile? {
         val cleanUrl = url.trim()
         if (!WebRemoteServer.isSafeExternalStreamUrl(cleanUrl)) return null
-        val cleanName = WebRemoteServer.sanitizeText(name, 50).ifEmpty { "M3U სია" }
+        val cleanName = WebRemoteServer.sanitizeText(name, 50).ifEmpty { "قائمة M3U" }
         val existing = getProfiles().toMutableList()
         if (existing.size >= MAX_PROFILES) return null
         if (existing.any { it.type == TYPE_M3U && it.url == cleanUrl }) return null

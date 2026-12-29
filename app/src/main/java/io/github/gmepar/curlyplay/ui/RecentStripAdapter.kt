@@ -124,7 +124,7 @@ class RecentStripAdapter(
             tvName.text = ch.name
 
             val liveProg = epgManager.getCurrentAndNext(ch.epgId, channelName = ch.name).first
-            tvEpg.text = liveProg?.title?.takeIf { it.isNotBlank() } ?: ch.category
+            tvEpg.text = liveProg?.title?.takeIf { it.isNotBlank() } ?: CategoryAdapter.localizeCategory(ch.category)
             applyStyle(isPlaying, itemView.hasFocus())
         }
 

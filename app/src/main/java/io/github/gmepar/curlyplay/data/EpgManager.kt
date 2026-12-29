@@ -391,8 +391,8 @@ class EpgManager(private val cacheDir: File? = null) {
 
     fun getChannelSchedule48h(
         epgId: String?,
-        todayLabel: String = "დღეს",
-        tomorrowLabel: String = "ხვალ",
+        todayLabel: String = "اليوم",
+        tomorrowLabel: String = "غداً",
         nowMs: Long = System.currentTimeMillis(),
         channelName: String? = null
     ): List<ScheduleEntry> {

@@ -80,6 +80,7 @@
             android:gravity="center"
             android:includeFontPadding="true"
             android:textColor="@color/text_primary"
+            android:textDirection="ltr"
             android:textSize="16sp"
             android:typeface="monospace" />
 
@@ -98,6 +99,7 @@
             android:paddingEnd="12dp"
             android:paddingBottom="4dp"
             android:textColor="@color/text_secondary"
+            android:textDirection="ltr"
             android:textSize="13sp"
             android:typeface="monospace"
             android:visibility="gone" />

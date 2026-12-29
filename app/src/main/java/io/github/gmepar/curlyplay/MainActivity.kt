@@ -1240,21 +1240,21 @@ class MainActivity : AppCompatActivity() {
                 return JSONObject()
                     .put("ok", true)
                     .put("mode", "input")
-                    .put("message", if (submit) "ტექსტი გაიგზავნა TV-ის ველში" else "იწერება TV-ის ველში...")
+                    .put("message", if (submit) "تم إرسال النص إلى حقل التلفزيون" else "جارٍ الكتابة في حقل التلفزيون…")
             }
             if (!submit) {
                 return JSONObject()
                     .put("ok", true)
                     .put("mode", "standby")
-                    .put("message", "დააჭირეთ „გაგზავნა“ არხის ან გადაცემის მოსაძებნად")
+                    .put("message", "اضغط على «إرسال» للبحث عن قناة أو برنامج")
             }
             if (text.isBlank()) {
                 return JSONObject()
                     .put("ok", false)
                     .put("mode", "empty")
-                    .put("message", "ტექსტი ცარიელია")
+                    .put("message", "النص فارغ")
             }
-            val result = handleVoiceQuery(text, "ka-GE")
+            val result = handleVoiceQuery(text, "ar")
             return result.put("mode", "search")
         }
 
@@ -1316,13 +1316,13 @@ class MainActivity : AppCompatActivity() {
             val epgKey = channel?.epgId ?: channelIdOrUrl
             val entries = epgManager.getChannelSchedule48h(
                 epgId = epgKey,
-                todayLabel = "დღეს",
-                tomorrowLabel = "ხვალ",
+                todayLabel = "اليوم",
+                tomorrowLabel = "غداً",
                 nowMs = nowMs,
                 channelName = channel?.name
             )
             val programsArr = JSONArray()
-            var currentDayLabel = "დღეს"
+            var currentDayLabel = "اليوم"
             for (entry in entries) {
                 if (entry.isHeader) {
                     currentDayLabel = entry.headerTitle
@@ -1371,14 +1371,14 @@ class MainActivity : AppCompatActivity() {
                     playlistProfileManager.addM3uProfile(name, url)
             } ?: return JSONObject()
                 .put("ok", false)
-                .put("message", "პროფილის დამატება ვერ მოხერხდა — შეამოწმეთ მონაცემები")
+                .put("message", "تعذّرت إضافة الملف — تحقّق من البيانات")
 
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 loadPlaylist(isManualRefresh = true)
             }
             return playlistProfileManager.toSafeJsonObject()
-                .put("message", "დაემატა: ${added.name} — სია ახლდება")
+                .put("message", "تمت الإضافة: ${added.name} — جارٍ تحديث القائمة")
         }
 
         override fun onPlaylistAction(id: String, action: String): JSONObject {
@@ -1389,22 +1389,22 @@ class MainActivity : AppCompatActivity() {
                 }
                 "toggle" -> {
                     if (!playlistProfileManager.toggleProfileEnabled(id)) {
-                        return JSONObject().put("ok", false).put("message", "პროფილი ვერ მოიძებნა")
+                        return JSONObject().put("ok", false).put("message", "لم يتم العثور على الملف")
                     }
                 }
                 "delete" -> {
                     if (!playlistProfileManager.deleteProfile(id)) {
-                        return JSONObject().put("ok", false).put("message", "პროფილი ვერ მოიძებნა")
+                        return JSONObject().put("ok", false).put("message", "لم يتم العثور على الملف")
                     }
                 }
-                else -> return JSONObject().put("ok", false).put("message", "უცნობი მოქმედება")
+                else -> return JSONObject().put("ok", false).put("message", "إجراء غير معروف")
             }
             mainHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 loadPlaylist(isManualRefresh = true)
             }
             return playlistProfileManager.toSafeJsonObject()
-                .put("message", "პლეილისტი განახლდა")
+                .put("message", "تم تحديث قائمة التشغيل")
         }
 
         override fun buildVodQueueJson(): JSONObject {
@@ -1419,17 +1419,17 @@ class MainActivity : AppCompatActivity() {
             playNow: Boolean
         ): JSONObject {
             if (!WebRemoteServer.isSafeExternalStreamUrl(url)) {
-                return JSONObject().put("ok", false).put("message", "არასწორი ან დაბლოკილი URL")
+                return JSONObject().put("ok", false).put("message", "رابط غير صالح أو محظور")
             }
             if (playNow) {
                 onCastStreamUrl(url, title, subtitleFileName, subtitleDisplayName)
-                return vodQueueManager.toJsonObject().put("message", "გაეშვა TV-ზე")
+                return vodQueueManager.toJsonObject().put("message", "جارٍ التشغيل على التلفزيون")
             }
             val added = vodQueueManager.addItem(url, title, subtitleFileName, subtitleDisplayName)
                 ?: return JSONObject()
                     .put("ok", false)
-                    .put("message", "VOD რიგი სავსეა (მაქს. 20) ან URL არასწორია")
-            return vodQueueManager.toJsonObject().put("message", "დაემატა რიგში: ${added.title}")
+                    .put("message", "قائمة VOD ممتلئة (الحد الأقصى 20) أو الرابط غير صالح")
+            return vodQueueManager.toJsonObject().put("message", "تمت الإضافة إلى قائمة الانتظار: ${added.title}")
         }
 
         override fun onDeleteVodQueueItem(id: String?): JSONObject {
@@ -1449,7 +1449,7 @@ class MainActivity : AppCompatActivity() {
             val saved = vodQueueManager.saveUploadedSubtitleSrt(fileName, contentBytes)
                 ?: return JSONObject()
                     .put("ok", false)
-                    .put("message", "არასწორი .srt ფაილი (მხოლოდ UTF-8 .srt, მაქს. 512 KB)")
+                    .put("message", "ملف .srt غير صالح (يدعم فقط UTF-8 .srt، بحد أقصى 512 KB)")
             val (safeFileName, displayName) = saved
             val resolvedFile = vodQueueManager.resolveSubtitleFile(safeFileName)
             if (attachCurrent && resolvedFile != null) {
@@ -1466,7 +1466,7 @@ class MainActivity : AppCompatActivity() {
                 .put(
                     "message",
                     if (attachCurrent) getString(R.string.msg_subtitle_attached, displayName)
-                    else "სუბტიტრი აიტვირთა: $displayName"
+                    else "تم رفع الترجمة: $displayName"
                 )
         }
 
@@ -1477,7 +1477,7 @@ class MainActivity : AppCompatActivity() {
                     .put("ok", false)
                     .put("offsetMs", 0)
                     .put("label", SubtitleSyncHelper.formatOffsetSeconds(0))
-                    .put("message", "აქტიური .srt სუბტიტრი არ არის")
+                    .put("message", "لا يوجد ملف ترجمة .srt نشط")
             }
             val next = when {
                 reset -> 0
@@ -4099,29 +4099,39 @@ class MainActivity : AppCompatActivity() {
         val lower = q.lowercase(Locale.ROOT)
         val resp = JSONObject().put("ok", true).put("lang", lang)
 
-        // 1. Direct voice commands (Georgian, Russian, English)
+        // 1. Direct voice commands (Arabic, Georgian, Russian, English)
         val cmdAction: Pair<String, String>? = when {
-            lower.contains("წინა არხ") || lower == "წინა" || lower.contains("recall") ||
-                lower.contains("предыдущ") || lower.contains("previous") -> "recall" to "წინა არხი"
-            lower.contains("გააჩერ") || lower.contains("პაუზ") || lower.contains("пауз") ||
-                lower == "pause" || lower == "stop" || lower == "стоп" -> "pause" to "პაუზა"
-            lower.contains("გააგრძელ") || lower.contains("продолж") ||
-                lower == "play" || lower == "resume" -> "play" to "გაგრძელება"
-            lower.contains("ხმამაღლ") || lower.contains("აუწიე") || lower.contains("громч") ||
-                lower.contains("volume up") || lower.contains("louder") -> "vol_up" to "ხმა +"
-            lower.contains("ჩუმად") || lower.contains("დაუწიე") || lower.contains("тиш") ||
-                lower.contains("volume down") || lower.contains("quieter") -> "vol_down" to "ხმა -"
-            lower.contains("გათიშე ხმა") || lower.contains("без звук") || lower == "mute" -> "mute" to "Mute"
-            lower.contains("ღამის ფილტრ") || lower.contains("ღამის რეჟიმ") ||
-                lower.contains("ночной фильтр") || lower.contains("night dimmer") -> "night" to "ღამის ფილტრი"
-            lower.contains("თბილი ფილტრ") || lower.contains("тёпл") || lower.contains("тепл") ||
-                lower.contains("warm filter") -> "warm_filter" to "თბილი ფილტრი"
-            lower.contains("ღამის ხმა") || lower.contains("ночной звук") ||
-                lower.contains("night audio") -> "night_audio" to "ღამის ხმა"
-            lower.contains("720p") || lower == "720" || lower.contains("დაბალი ინტერნეტ") ||
-                lower.contains("низкий интернет") || lower.contains("low internet") -> "low_internet" to "720p რეჟიმი"
-            lower.contains("ახლა გადის") || lower.contains("რა გადის") ||
-                lower.contains("что идет") || lower.contains("что идёт") || lower.contains("on now") -> "on_now" to "რა გადის ახლა?"
+            lower.contains("السابقة") || lower.contains("القناة السابقة") ||
+                lower.contains("წინა არხ") || lower == "წინა" || lower.contains("recall") ||
+                lower.contains("предыдущ") || lower.contains("previous") -> "recall" to "القناة السابقة"
+            lower.contains("ايقاف") || lower.contains("إيقاف") || lower.contains("توقف") || lower.contains("مؤقت") ||
+                lower.contains("გააჩერ") || lower.contains("პაუზ") || lower.contains("пауз") ||
+                lower == "pause" || lower == "stop" || lower == "стоп" -> "pause" to "إيقاف مؤقت"
+            lower.contains("تشغيل") || lower.contains("استمرار") || lower.contains("متابعة") ||
+                lower.contains("გააგრძელ") || lower.contains("продолж") ||
+                lower == "play" || lower == "resume" -> "play" to "تشغيل"
+            lower.contains("ارفع الصوت") || lower.contains("أعلى") || lower.contains("زود الصوت") ||
+                lower.contains("ხმამაღლ") || lower.contains("აუწიე") || lower.contains("громч") ||
+                lower.contains("volume up") || lower.contains("louder") -> "vol_up" to "الصوت +"
+            lower.contains("اخفض الصوت") || lower.contains("وطي الصوت") || lower.contains("أخفض") ||
+                lower.contains("ჩუმად") || lower.contains("დაუწიე") || lower.contains("тиш") ||
+                lower.contains("volume down") || lower.contains("quieter") -> "vol_down" to "الصوت -"
+            lower.contains("كتم") || lower.contains("صامت") ||
+                lower.contains("გათიშე ხმა") || lower.contains("без звук") || lower == "mute" -> "mute" to "كتم الصوت"
+            lower.contains("تعتيم") || lower.contains("الوضع الليلي") || lower.contains("مرشح ليلي") ||
+                lower.contains("ღამის ფილტრ") || lower.contains("ღამის რეჟიმ") ||
+                lower.contains("ночной фильтр") || lower.contains("night dimmer") -> "night" to "التعتيم الليلي"
+            lower.contains("دافئ") || lower.contains("المرشح الدافئ") ||
+                lower.contains("თბილი ფილტრ") || lower.contains("тёпл") || lower.contains("тепл") ||
+                lower.contains("warm filter") -> "warm_filter" to "المرشح الدافئ"
+            lower.contains("صوت ليلي") || lower.contains("الصوت الليلي") ||
+                lower.contains("ღამის ხმა") || lower.contains("ночной звук") ||
+                lower.contains("night audio") -> "night_audio" to "الصوت الليلي"
+            lower.contains("720p") || lower == "720" || lower.contains("انترنت ضعيف") || lower.contains("إنترنت ضعيف") ||
+                lower.contains("დაბალი ინტერნეტ") || lower.contains("низкий интернет") || lower.contains("low internet") -> "low_internet" to "وضع 720p"
+            lower.contains("الان") || lower.contains("الآن") || lower.contains("يعرض") ||
+                lower.contains("ახლა გადის") || lower.contains("რა გადის") ||
+                lower.contains("что идет") || lower.contains("что идёт") || lower.contains("on now") -> "on_now" to "ماذا يُعرض الآن؟"
             else -> null
         }
 
@@ -4157,14 +4167,14 @@ class MainActivity : AppCompatActivity() {
             return resp.put("type", "command").put("message", label).put("results", JSONArray())
         }
 
-        // Strip common Georgian/Russian/English trigger verbs before channel/EPG lookup
+        // Strip common Arabic/Georgian/Russian/English trigger verbs before channel/EPG lookup
         val stripped = lower
-            .replace(Regex("^(ჩართე|გადართე|გახსენი|მაჩვენე|включи|переключи на|открой|покажи|switch to|turn on|play|watch)\\s+"), "")
+            .replace(Regex("^(شغل|شغّل|افتح|اعرض|بدل إلى|انتقل إلى|ჩართე|გადართე|გახსენი|მაჩვენე|включи|переключи на|открой|покажи|switch to|turn on|play|watch)\\s+"), "")
             .trim()
             .ifEmpty { lower }
 
-        // 1b. Direct global channel number match (e.g. "12", "#12", "არხი 12", "channel 12")
-        val numberMatch = Regex("^(?:(?:არხი|канал|channel)\\s*)?#?(\\d{1,4})$").matchEntire(stripped)
+        // 1b. Direct global channel number match (e.g. "12", "#12", "قناة 12", "channel 12")
+        val numberMatch = Regex("^(?:(?:قناة|القناة|არხი|канал|channel)\\s*)?#?(\\d{1,4})$").matchEntire(stripped)
         if (numberMatch != null) {
             val targetNum = numberMatch.groupValues[1].toIntOrNull()
             if (targetNum != null && targetNum > 0) {
@@ -4181,7 +4191,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     return resp
                         .put("type", "channel")
-                        .put("message", "ჩართულია: #$targetNum ${byNum.name}")
+                        .put("message", "تم تشغيل: #$targetNum ${byNum.name}")
                         .put("results", JSONArray())
                 } else {
                     return resp
@@ -4224,7 +4234,7 @@ class MainActivity : AppCompatActivity() {
             }
             return resp
                 .put("type", "channel")
-                .put("message", "ჩართულია: ${matchedChannel.name}")
+                .put("message", "تم تشغيل: ${matchedChannel.name}")
                 .put("results", JSONArray())
         }
 
@@ -4261,13 +4271,13 @@ class MainActivity : AppCompatActivity() {
             }
             return resp
                 .put("type", "epg_results")
-                .put("message", "მოიძებნა ${epgMatches.size} გადაცემა (აირჩიეთ სიიდან)")
+                .put("message", "تم العثور على ${epgMatches.size} برنامج (اختر من القائمة)")
                 .put("results", arr)
         }
 
         return resp
             .put("type", "not_found")
-            .put("message", "„$q“ — არხი ან გადაცემა ვერ მოიძებნა")
+            .put("message", "«$q» — لم يتم العثور على قناة أو برنامج")
             .put("results", JSONArray())
     }
 
@@ -4760,7 +4770,7 @@ class MainActivity : AppCompatActivity() {
             recallManager.recordPreviousExplicit(prev)
         }
 
-        val displayTitle = title?.takeIf { it.isNotBlank() } ?: "Cast სტრიმი"
+        val displayTitle = title?.takeIf { it.isNotBlank() } ?: "بث Cast"
         val tempChannel = Channel(
             name = displayTitle,
             category = getString(R.string.epg_tag_cast),
@@ -5232,7 +5242,7 @@ class MainActivity : AppCompatActivity() {
             if (item.type == CategoryType.CATEGORY) {
                 val chs = drawerController.getChannelsForCategory(item.key)
                 if (chs.isNotEmpty()) {
-                    guideCategories.add(item.title to chs)
+                    guideCategories.add(CategoryAdapter.localizeCategory(item.title) to chs)
                     categoryKeys.add(item.key)
                 }
             }
@@ -6111,7 +6121,7 @@ class MainActivity : AppCompatActivity() {
         for (cat in hiddenCats) {
             options.add(
                 MenuDialogs.MenuOption(
-                    title = getString(R.string.hidden_manager_category_prefix, cat),
+                    title = getString(R.string.hidden_manager_category_prefix, CategoryAdapter.localizeCategory(cat)),
                     iconRes = R.drawable.ic_eye_off,
                     onClick = {
                         preferencesManager.setCategoryHidden(cat, false)
@@ -6119,7 +6129,7 @@ class MainActivity : AppCompatActivity() {
                         refreshActiveAndBrowsingLists()
                         settingsHubController?.refreshLive()
                         showBannerMessage(
-                            message = getString(R.string.hidden_manager_restored_one, cat),
+                            message = getString(R.string.hidden_manager_restored_one, CategoryAdapter.localizeCategory(cat)),
                             isError = false,
                             autoHideMs = 2_200L
                         )
@@ -7130,7 +7140,7 @@ class MainActivity : AppCompatActivity() {
         val options = catList.mapIndexed { idx, catName ->
             val isVisible = !hidden.contains(catName)
             MenuDialogs.MenuOption(
-                title = catName,
+                title = CategoryAdapter.localizeCategory(catName),
                 toggleState = isVisible,
                 iconRes = if (isVisible) R.drawable.ic_tv else R.drawable.ic_eye_off,
                 isSelected = isVisible,
@@ -7915,7 +7925,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         tvBannerName.text = channel.name
-        tvBannerCategory.text = channel.category
+        tvBannerCategory.text = CategoryAdapter.localizeCategory(channel.category)
         ivBannerFavorite.visibility =
             if (!isCastMode && preferencesManager.isFavorite(channel.url)) View.VISIBLE else View.GONE
 

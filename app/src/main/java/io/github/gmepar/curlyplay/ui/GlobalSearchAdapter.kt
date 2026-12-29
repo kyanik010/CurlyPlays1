@@ -215,7 +215,7 @@ class GlobalSearchAdapter(
                 pbEpg.progress = ((elap * 100L) / dur).toInt()
                 pbEpg.visibility = View.VISIBLE
             } else {
-                tvEpg.text = ch.category
+                tvEpg.text = CategoryAdapter.localizeCategory(ch.category)
                 tvEpg.visibility = View.VISIBLE
                 pbEpg.visibility = View.GONE
             }
@@ -273,7 +273,7 @@ class GlobalSearchAdapter(
             tvMeta.text = if (prog.description.isNotBlank()) {
                 "$numPrefix${ch.name} · ${prog.description}"
             } else {
-                "$numPrefix${ch.name} · ${ch.category}"
+                "$numPrefix${ch.name} · ${CategoryAdapter.localizeCategory(ch.category)}"
             }
 
             if (row.isLive) {

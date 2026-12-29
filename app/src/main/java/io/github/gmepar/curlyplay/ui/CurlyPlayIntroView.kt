@@ -293,7 +293,7 @@ class CurlyPlayIntroView @JvmOverloads constructor(
             canvas.drawText("CurlyPlay", cx, titleY, titlePaint)
         }
 
-        // 5. Minimalist animated loading bar + subtle "იტვირთება..." (1250ms+)
+        // 5. Minimalist animated loading bar + subtle "جارٍ التحميل…" (1250ms+)
         val barAlpha = decelerate.getInterpolation(clamp01((t - 1250f) / 350f))
         if (barAlpha > 0f) {
             val barWidth = 176f * density
@@ -317,7 +317,7 @@ class CurlyPlayIntroView @JvmOverloads constructor(
             }
 
             subtitlePaint.alpha = (210f * barAlpha).toInt()
-            canvas.drawText("იტვირთება...", cx, barTop + 22f * density, subtitlePaint)
+            canvas.drawText("جارٍ التحميل…", cx, barTop + 22f * density, subtitlePaint)
         }
     }
 

@@ -122,6 +122,7 @@
                 android:focusable="false"
                 android:fontFamily="sans-serif-light"
                 android:textColor="#C8FFFFFF"
+                android:textDirection="ltr"
                 android:textSize="60sp"
                 android:typeface="monospace" />
 
@@ -202,6 +203,7 @@
         android:paddingEnd="14dp"
         android:paddingBottom="10dp"
         android:textColor="#E6E6EE"
+        android:textDirection="ltr"
         android:textSize="11sp"
         android:typeface="monospace"
         android:visibility="gone" />
@@ -819,6 +821,7 @@
                 android:includeFontPadding="true"
                 android:maxLines="1"
                 android:textColor="@color/text_secondary"
+                android:textDirection="ltr"
                 android:textSize="11sp"
                 android:typeface="monospace" />
 
@@ -988,6 +991,7 @@
                         android:paddingBottom="1dp"
                         android:singleLine="true"
                         android:textColor="@color/text_secondary"
+                        android:textDirection="ltr"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
@@ -1029,6 +1033,7 @@
                         android:paddingBottom="3dp"
                         android:singleLine="true"
                         android:textColor="@color/text_primary"
+                        android:textDirection="ltr"
                         android:textSize="12sp"
                         android:textStyle="bold"
                         android:typeface="monospace" />
@@ -1111,6 +1116,7 @@
                         android:paddingBottom="2dp"
                         android:singleLine="true"
                         android:textColor="@color/text_primary"
+                        android:textDirection="ltr"
                         android:textSize="11sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
@@ -1131,6 +1137,7 @@
                         android:paddingBottom="2dp"
                         android:singleLine="true"
                         android:textColor="@color/text_secondary"
+                        android:textDirection="ltr"
                         android:textSize="11sp"
                         android:visibility="gone" />
 
@@ -1150,6 +1157,7 @@
                         android:paddingBottom="2dp"
                         android:singleLine="true"
                         android:textColor="@color/text_primary"
+                        android:textDirection="ltr"
                         android:textSize="11sp"
                         android:visibility="gone" />
                 </LinearLayout>
@@ -1304,6 +1312,7 @@
             android:layout_marginTop="9dp"
             android:focusable="false"
             android:gravity="center_vertical"
+            android:layoutDirection="ltr"
             android:orientation="horizontal">
 
             <ProgressBar
@@ -1325,6 +1334,7 @@
                 android:focusable="false"
                 android:includeFontPadding="true"
                 android:textColor="@color/text_secondary"
+                android:textDirection="ltr"
                 android:textSize="12sp"
                 android:typeface="monospace" />
         </LinearLayout>
@@ -1337,6 +1347,7 @@
             android:layout_marginTop="12dp"
             android:focusable="false"
             android:gravity="center"
+            android:layoutDirection="ltr"
             android:orientation="horizontal"
             android:paddingTop="2dp"
             android:paddingBottom="2dp">

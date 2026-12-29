@@ -25,9 +25,9 @@ object SubtitleSyncHelper {
     fun formatOffsetSeconds(offsetMs: Int): String {
         val sec = offsetMs / 1000.0
         return when {
-            offsetMs > 0 -> String.format(Locale.US, "+%.1f წმ", sec)
-            offsetMs < 0 -> String.format(Locale.US, "%.1f წმ", sec)
-            else -> "0.0 წმ"
+            offsetMs > 0 -> String.format(Locale.US, "+%.1f ث", sec)
+            offsetMs < 0 -> String.format(Locale.US, "%.1f ث", sec)
+            else -> "0.0 ث"
         }
     }
 

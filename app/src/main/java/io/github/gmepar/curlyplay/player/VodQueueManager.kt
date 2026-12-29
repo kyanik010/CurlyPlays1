@@ -37,7 +37,7 @@ class VodQueueManager(context: Context) {
         if (queue.size >= MAX_QUEUE_ITEMS) return null
 
         val safeTitle = WebRemoteServer.sanitizeText(title.orEmpty(), 80).ifEmpty {
-            cleanUrl.substringAfterLast('/').substringBefore('?').take(48).ifEmpty { "VOD სტრიმი" }
+            cleanUrl.substringAfterLast('/').substringBefore('?').take(48).ifEmpty { "بث VOD" }
         }
         val safeSubFile = subtitleFileName?.trim()?.takeIf { isValidSubtitleFileName(it) && resolveSubtitleFile(it) != null }
         val safeSubLabel = if (safeSubFile != null) {

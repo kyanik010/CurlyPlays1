@@ -648,6 +648,7 @@
             android:paddingEnd="12dp"
             android:paddingBottom="7dp"
             android:textColor="@color/text_primary"
+            android:textDirection="ltr"
             android:textSize="12.5sp"
             android:typeface="monospace" />
 

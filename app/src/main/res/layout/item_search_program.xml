@@ -124,6 +124,7 @@
         android:paddingEnd="8dp"
         android:paddingBottom="3dp"
         android:textColor="@color/text_secondary"
+        android:textDirection="ltr"
         android:textSize="11sp"
         android:typeface="monospace"
         android:visibility="gone" />
